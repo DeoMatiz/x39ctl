@@ -80,7 +80,7 @@ PROFILE_ADDRESSES = (0x40, 0x100, 0x1B0, 0x260, 0x310)
 
 ```
 offset  size  meaning
-0       1     active stage (1..5; 0 means invalid)
+0       1     active stage index (0..4 = stages 1..5; values >= 5 are invalid)
 1       1     reserved (0)
 2+6*i   6     stage i (i = 0..4):
                 +0  link / enabled flag (normally 1)
@@ -124,8 +124,15 @@ Examples:
 Active stage (1 byte):
 
 ```
-02 F3 <block+0> 00 01 <stage>
+02 F3 <block+0> 00 01 <index>      index = stage - 1, so 0..4
 ```
+
+The firmware field is **0-based**: `0` selects stage 1 and `4` selects stage 5.
+Writing `5` (or any larger value) makes the mouse stop responding until it is
+re-plugged. The Python API takes 1-based stage numbers (`1..5`) and converts
+them with `encode_active_stage()`; raw block dumps keep the 0-based byte, and
+`DpiBlock.parse()` reports the 1-based `active_stage` (or `None` if the stored
+index is outside `0..4`).
 
 One stage (5 bytes, no padding byte):
 

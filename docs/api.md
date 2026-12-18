@@ -46,6 +46,11 @@ Values are validated: 50..16000 in steps of 50, 16100..32000 in steps of 100. Pa
 `verify=False` skips the read-back check (not recommended), `backup=False` skips the
 automatic backup.
 
+Stages are numbered `1..5` in the API. The firmware stores the active stage as a 0-based
+index `0..4`, so `set_active_stage()` and `restore()` convert the value before writing and
+reject anything outside `1..5`. Raw blocks returned by `read_block()` keep the raw 0-based
+byte; `DpiBlock.parse()` converts it back to `1..5` (or `None` if the stored byte is invalid).
+
 ## Lighting
 
 ```python
@@ -86,6 +91,21 @@ with Mouse() as mouse:
 A preset contains the raw 32-byte DPI block and the raw 7-byte LED record for every profile,
 plus device metadata and the active profile index. Applying a preset writes all five
 profiles and verifies each write.
+
+## GUI
+
+The optional PySide6 desktop app is built on the same public API. Launch it with
+`x39ctl gui` / `x39ctl-gui`, or from Python:
+
+```python
+from x39ctl.gui import main
+
+raise SystemExit(main())  # add ["--dry-run"] to start in read-only mode
+```
+
+`x39ctl.gui.app.main()` accepts `--dry-run` and `--version`. The window is constructed as
+`MainWindow(service, backup_dir=..., dry_run=..., auto_refresh=True)`, where `service` is a
+`x39ctl.gui.service.DeviceService` that serialises all HID work on one worker thread.
 
 ## Errors
 

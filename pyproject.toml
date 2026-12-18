@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "x39ctl"
-version = "0.1.0"
+version = "0.2.0"
 description = "Unofficial cross-platform control tool for the Redragon / E-YOOSO X-39 PRO gaming mouse"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -27,6 +27,7 @@ dependencies = []
 
 [project.optional-dependencies]
 hardware = ["hidapi>=0.14.0"]
+gui = ["PySide6>=6.7"]
 dev = [
   "build>=1.2",
   "mypy>=1.13",
@@ -38,6 +39,7 @@ dev = [
 
 [project.scripts]
 x39ctl = "x39ctl.cli:main"
+x39ctl-gui = "x39ctl.gui.app:main"
 
 [project.urls]
 Homepage = "https://github.com/DeoMatiz/x39ctl"

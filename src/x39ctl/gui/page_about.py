@@ -1,0 +1,199 @@
+"""Settings and about page: device details, dry-run option and links."""
+
+from __future__ import annotations
+
+import contextlib
+from pathlib import Path
+
+from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QGridLayout,
+    QHBoxLayout,
+    QVBoxLayout,
+    QWidget,
+)
+
+from .._version import __version__
+from ..backup import default_backup_dir
+from . import theme
+from .service import DeviceState
+from .widgets import Card, PageHeader, make_button, make_label
+
+_LINKS = (
+    ("GitHub repository", "https://github.com/DeoMatiz/x39ctl"),
+    ("Report an issue", "https://github.com/DeoMatiz/x39ctl/issues"),
+    ("Protocol notes", "https://github.com/DeoMatiz/x39ctl/blob/main/docs/protocol.md"),
+    ("Python API", "https://github.com/DeoMatiz/x39ctl/blob/main/docs/api.md"),
+)
+
+
+class AboutPage(QWidget):
+    """Device information, dry-run switch and project links."""
+
+    dryRunToggled = Signal(bool)
+
+    def __init__(self, backup_dir: Path | None = None, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._backup_dir = Path(backup_dir) if backup_dir is not None else default_backup_dir()
+        self._connected = False
+        self._busy = False
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(28, 24, 28, 24)
+        outer.setSpacing(16)
+
+        header = PageHeader(
+            "Settings & about",
+            "Device details, safety options and links. x39ctl is an unofficial community project.",
+        )
+        outer.addWidget(header)
+
+        device_card = Card()
+        device_layout = QVBoxLayout(device_card)
+        device_layout.setContentsMargins(20, 16, 20, 16)
+        device_layout.setSpacing(10)
+        device_layout.addWidget(make_label("Connected device", "h3"))
+        grid = QGridLayout()
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(18)
+        grid.setVerticalSpacing(8)
+        grid.setColumnStretch(1, 1)
+        self._fields: dict[str, object] = {}
+        rows = (
+            ("product", "Product"),
+            ("ids", "VID / PID"),
+            ("serial", "Serial"),
+            ("profile", "Active profile"),
+            ("interface", "HID interface"),
+        )
+        for row, (key, caption) in enumerate(rows):
+            grid.addWidget(make_label(caption.upper(), "eyebrow"), row, 0, Qt.AlignmentFlag.AlignTop)
+            value = make_label("-", "muted", wrap=True)
+            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            self._fields[key] = value
+            grid.addWidget(value, row, 1)
+        device_layout.addLayout(grid)
+        outer.addWidget(device_card)
+
+        options_card = Card()
+        options_layout = QVBoxLayout(options_card)
+        options_layout.setContentsMargins(20, 16, 20, 16)
+        options_layout.setSpacing(10)
+        options_layout.addWidget(make_label("Options", "h3"))
+
+        self.dry_run = QCheckBox("Dry-run mode: read the mouse but do not write anything")
+        self.dry_run.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.dry_run.toggled.connect(self.dryRunToggled.emit)
+        options_layout.addWidget(self.dry_run)
+        dry_hint = make_label(
+            "Useful for inspecting a new device or testing a preset without changing it. "
+            "The switch reconnects the mouse and refreshes the window.",
+            "dim",
+            wrap=True,
+        )
+        dry_hint.setContentsMargins(23, 0, 0, 4)
+        options_layout.addWidget(dry_hint)
+
+        folder_row = QHBoxLayout()
+        folder_row.setContentsMargins(0, 4, 0, 0)
+        folder_row.setSpacing(10)
+        folder_row.addWidget(make_label("BACKUP FOLDER", "eyebrow"))
+        self.folder_value = make_label(str(self._backup_dir), "chip")
+        self.folder_value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.folder_value.setWordWrap(True)
+        folder_row.addWidget(self.folder_value, 1)
+        self.open_button = make_button("Open", variant="ghost")
+        self.open_button.clicked.connect(self._open_folder)
+        folder_row.addWidget(self.open_button)
+        options_layout.addLayout(folder_row)
+        outer.addWidget(options_card)
+
+        info_row = QHBoxLayout()
+        info_row.setSpacing(14)
+
+        software_card = Card()
+        software_layout = QVBoxLayout(software_card)
+        software_layout.setContentsMargins(20, 16, 20, 16)
+        software_layout.setSpacing(8)
+        software_layout.addWidget(make_label("Software", "h3"))
+        version_label = make_label(f"x39ctl {__version__}", "stat-small")
+        version_label.setStyleSheet(f"color: {theme.ACCENT};")
+        software_layout.addWidget(version_label)
+        software_layout.addWidget(make_label("MIT licence. Python 3.10 or newer.", "dim"))
+        for caption, url in _LINKS:
+            button = make_button(caption, variant="ghost")
+            button.setProperty("link", True)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda _checked=False, target=url: self._open(target))
+            software_layout.addWidget(button, 0, Qt.AlignmentFlag.AlignLeft)
+        software_layout.addStretch(1)
+        info_row.addWidget(software_card, 1)
+
+        safety_card = Card()
+        safety_layout = QVBoxLayout(safety_card)
+        safety_layout.setContentsMargins(20, 16, 20, 16)
+        safety_layout.setSpacing(7)
+        safety_layout.addWidget(make_label("Safety notes", "h3"))
+        notes = (
+            "Every write is verified by reading the value back.",
+            "A timestamped backup is stored before DPI and lighting changes.",
+            "The active DPI stage is stored as 0-4; x39ctl never writes the value 5.",
+            "Only one program can use the vendor HID interface at a time. Close the official tool first.",
+            "No vendor binary, driver or artwork is bundled. Not affiliated with Redragon or E-YOOSO.",
+        )
+        for note in notes:
+            safety_layout.addWidget(make_label(f"•  {note}", "muted", wrap=True))
+        safety_layout.addStretch(1)
+        info_row.addWidget(safety_card, 1)
+        outer.addLayout(info_row)
+        outer.addStretch(1)
+
+    # -- state -------------------------------------------------------------
+    def apply_state(self, state: DeviceState) -> None:
+        self._connected = True
+        info = state.info
+        raw_path = info.path
+        path_text = raw_path.decode("utf-8", "replace") if isinstance(raw_path, bytes) else str(raw_path)
+        values = {
+            "product": info.product or "X-39 PRO",
+            "ids": f"0x{info.vendor_id:04X} / 0x{info.product_id:04X}",
+            "serial": info.serial or "not reported",
+            "profile": f"{state.active_profile + 1} of 5",
+            "interface": path_text,
+        }
+        for key, value in values.items():
+            label = self._fields[key]
+            label.setText(value)  # type: ignore[attr-defined]
+            label.setToolTip(value)  # type: ignore[attr-defined]
+
+    def set_connected(self, connected: bool) -> None:
+        self._connected = connected
+        if not connected:
+            for key, label in self._fields.items():
+                text = "-" if key != "product" else "Not connected"
+                label.setText(text)  # type: ignore[attr-defined]
+                label.setToolTip("")  # type: ignore[attr-defined]
+        self._update_buttons()
+
+    def set_busy(self, busy: bool) -> None:
+        self._busy = busy
+        self._update_buttons()
+
+    def set_dry_run(self, dry_run: bool) -> None:
+        blocked = self.dry_run.blockSignals(True)
+        self.dry_run.setChecked(dry_run)
+        self.dry_run.blockSignals(blocked)
+
+    def _update_buttons(self) -> None:
+        self.dry_run.setEnabled(not self._busy)
+        self.open_button.setEnabled(not self._busy)
+
+    def _open(self, url: str) -> None:
+        QDesktopServices.openUrl(QUrl(url))
+
+    def _open_folder(self) -> None:
+        with contextlib.suppress(OSError):
+            self._backup_dir.mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._backup_dir)))

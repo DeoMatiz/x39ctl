@@ -38,7 +38,7 @@ class FakeTransport:
         )
         for base in PROFILE_ADDRESSES:
             block = base + 2
-            self.memory[block] = 3
+            self.memory[block] = 3  # 0-based firmware index of stage 4
             for index in range(5):
                 record = block + 2 + 6 * index
                 code = 4 + 4 * index

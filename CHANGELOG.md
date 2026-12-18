@@ -11,8 +11,34 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Poll rate control (125/250/500/1000 Hz).
 - Button remapping.
 - Macro upload.
-- GUI application.
 - Per-application profile switching.
+- System tray and packaged installers.
+
+## [0.2.0] - 2026-12-18
+
+### Added
+
+- Optional PySide6 desktop app (`x39ctl gui`, `x39ctl-gui`, or `python -m x39ctl gui`;
+  install with `pip install "x39ctl[gui]"`): Overview, DPI stages editor, Lighting editor
+  with animated preview and per-profile drafts, Presets & backups manager, Settings & about.
+- Dark theme, connection and busy indicators, success/error banners, dry-run switch.
+- `gui` CLI subcommand and `x39ctl-gui` entry point, with a friendly hint when PySide6 is
+  not installed.
+- Headless GUI tests (`QT_QPA_PLATFORM=offscreen`) and a dedicated `gui` CI job.
+- Screenshots in `docs/assets/`.
+
+### Fixed
+
+- Active DPI stage is now encoded as the 0-based index expected by the firmware (`stage - 1`).
+  Selecting stage 5 used to write `5` to the wire, which made the mouse stop responding.
+  The Python API and CLI stay 1-based (`1..5`), out-of-range values are rejected, and
+  `DpiBlock.parse()` reports `None` for corrupt wire values.
+- `DpiController.restore()` and preset restore now encode the active stage before writing.
+
+### Changed
+
+- DPI protocol documentation and tests updated for the 0-based wire format.
+- CI actions updated (checkout v7, setup-python v7, upload-artifact v7, download-artifact v8).
 
 ## [0.1.0] - 2026-12-18
 
@@ -29,5 +55,6 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Protocol documentation and Linux udev instructions.
 - Unit tests with an in-memory fake transport; CI on Linux, Windows and macOS.
 
-[Unreleased]: https://github.com/DeoMatiz/x39ctl/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/DeoMatiz/x39ctl/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/DeoMatiz/x39ctl/releases/tag/v0.2.0
 [0.1.0]: https://github.com/DeoMatiz/x39ctl/releases/tag/v0.1.0

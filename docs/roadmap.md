@@ -3,7 +3,7 @@
 The project aims to become a small, dependable replacement for the vendor configuration tool
 on Windows, Linux and macOS.
 
-## 0.1 — current
+## 0.1 — done
 
 - [x] HID transport, configuration mode, commits, retries, verification.
 - [x] DPI stages, active stage, independent X/Y, restore.
@@ -12,17 +12,27 @@ on Windows, Linux and macOS.
 - [x] CLI and Python API.
 - [x] Unit tests, CI, documentation.
 
-## 0.2 — system settings
+## 0.2 — current: desktop GUI + active-stage fix
+
+- [x] PySide6 desktop app with Overview, DPI stages, Lighting, Presets & backups and
+      Settings & about pages.
+- [x] Per-profile lighting drafts, animated preview, dry-run switch, live status indicators.
+- [x] Headless GUI tests and a dedicated CI job.
+- [x] Fix active DPI stage encoding (0-based wire index; stage 5 no longer freezes the mouse).
+- [ ] System tray, profile switching from the tray, packaged installers (PyInstaller).
+- [ ] GUI polish: keyboard shortcuts, window state persistence.
+
+## 0.3 — system settings
 
 - [ ] Poll rate (125/250/500/1000 Hz), read and write.
 - [ ] Scroll speed, scroll-is-page, double-click speed, pointer acceleration.
 - [ ] Lift-off distance and angle snapping (registers still unknown).
-- [ ] `x39ctl system` commands and preset fields.
+- [ ] `x39ctl system` commands, preset fields and a GUI page.
 
 The poll-rate packets are already documented in the research notes:
 `02 F3 32 00 06 ...`, `02 F3 38 00 04 ...`, commit `0x08`.
 
-## 0.3 — buttons
+## 0.4 — buttons
 
 - [ ] Read the 256-byte button map (`04 F2`/`04 F3`).
 - [ ] Decode the 57-entry function table.
@@ -30,18 +40,11 @@ The poll-rate packets are already documented in the research notes:
       or "off".
 - [ ] Restore and validate button maps.
 
-## 0.4 — macros
+## 0.5 — macros
 
 - [ ] Decode the macro upload format (report `04`, addresses `0x478 + 0xC8*index`).
 - [ ] Macro editor model: key events, delays, repeats, combos.
 - [ ] Upload/download macros and bind them to buttons.
-
-## 0.5 — GUI
-
-- [ ] Cross-platform GUI (PySide6 or Tkinter) with tabs for DPI, lighting, buttons, macros,
-      poll rate and profiles.
-- [ ] System tray, profile switching, live preview.
-- [ ] Packaging: PyInstaller one-file builds for Windows, Linux and macOS.
 
 ## Beyond
 

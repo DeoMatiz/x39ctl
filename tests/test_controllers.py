@@ -20,10 +20,32 @@ def test_dpi_set_asymmetric(dpi: DpiController) -> None:
     assert not stage.xy_linked
 
 
-def test_dpi_active_stage(dpi: DpiController) -> None:
+def test_dpi_active_stage(dpi: DpiController, transport) -> None:
     assert dpi.set_active_stage(4) == 4
+    assert transport.memory[0x42] == 3  # firmware index of stage 4
     assert dpi.get_active_stage() == 4
     assert dpi.get_all().active_stage == 4
+
+
+@pytest.mark.parametrize("stage", [1, 2, 3, 4, 5])
+def test_dpi_active_stage_never_writes_five(dpi: DpiController, transport, stage: int) -> None:
+    assert dpi.set_active_stage(stage) == stage
+    assert transport.memory[0x42] == stage - 1
+    assert dpi.get_active_stage() == stage
+
+
+@pytest.mark.parametrize("stage", [0, 6, -1])
+def test_dpi_active_stage_rejects_invalid_values(dpi: DpiController, stage: int) -> None:
+    with pytest.raises(ValueError):
+        dpi.set_active_stage(stage)
+
+
+def test_dpi_restore_encodes_active_stage(dpi: DpiController, transport) -> None:
+    original = dpi.get_all().raw
+    dpi.set_active_stage(5)
+    assert transport.memory[0x42] == 4
+    dpi.restore(original)
+    assert dpi.get_all().raw == original
 
 
 def test_dpi_restore(dpi: DpiController) -> None:

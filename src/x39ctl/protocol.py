@@ -66,6 +66,22 @@ def dpi_stage_address(profile: int, stage: int) -> int:
     return dpi_block_address(profile) + DPI_RECORD_OFFSET + DPI_RECORD_SIZE * (stage - 1)
 
 
+def encode_active_stage(stage: int) -> int:
+    """Convert a 1-based API stage number to the 0-based value on the wire.
+
+    The firmware stores the selected stage as ``0..4``. Writing ``5`` makes
+    the mouse stop responding until it is re-plugged, so this boundary is
+    important.
+    """
+    return validate_stage(stage) - 1
+
+
+def decode_active_stage(value: int) -> int | None:
+    """Convert the 0-based firmware byte to a 1-based API stage number."""
+    value = int(value)
+    return value + 1 if 0 <= value < DPI_STAGE_COUNT else None
+
+
 def led_address(profile: int) -> int:
     """Address of the 7-byte LED record for *profile*."""
     return LED_ADDRESS_BASE + LED_ADDRESS_STRIDE * validate_profile(profile)
@@ -193,7 +209,7 @@ class DpiBlock:
                 )
             )
         return cls(
-            active_stage=active if 1 <= active <= DPI_STAGE_COUNT else None,
+            active_stage=decode_active_stage(active),
             stages=tuple(stages),
             raw=data,
         )
@@ -201,7 +217,7 @@ class DpiBlock:
     def to_bytes(self) -> bytes:
         """Serialise the block back to its 32-byte representation."""
         data = bytearray(DPI_BLOCK_SIZE)
-        data[0] = self.active_stage or 0
+        data[0] = encode_active_stage(self.active_stage) if self.active_stage is not None else 0
         data[1] = self.raw[1] if len(self.raw) == DPI_BLOCK_SIZE else 0
         for index, stage in enumerate(self.stages):
             offset = DPI_RECORD_OFFSET + DPI_RECORD_SIZE * index

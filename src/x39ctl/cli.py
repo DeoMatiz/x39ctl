@@ -318,6 +318,21 @@ def _cmd_preset_show(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_gui(args: argparse.Namespace) -> int:
+    try:
+        from .gui import main as gui_main
+
+        return gui_main(["--dry-run"] if args.dry_run else [])
+    except ModuleNotFoundError as exc:
+        if exc.name and exc.name.split(".")[0] == "PySide6":
+            print(
+                "error: the graphical interface needs PySide6; install it with: pip install 'x39ctl[gui]'",
+                file=sys.stderr,
+            )
+            return 1
+        raise
+
+
 # --------------------------------------------------------------------------- #
 # Parser
 # --------------------------------------------------------------------------- #
@@ -482,6 +497,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("file")
     p.set_defaults(func=_cmd_preset_show)
 
+    # -- gui --------------------------------------------------------------
+    p_gui = sub.add_parser("gui", help="launch the PySide6 graphical interface (needs the 'gui' extra)")
+    p_gui.set_defaults(func=_cmd_gui)
+
     return parser
 
 
@@ -502,6 +521,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (X39Error, ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    if args.dry_run:
+    if args.dry_run and args.command != "gui":
         print("dry run: configuration writes were not sent", file=sys.stderr)
     return result

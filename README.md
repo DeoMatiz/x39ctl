@@ -13,8 +13,8 @@
 # x39ctl
 
 **Unofficial cross-platform control tool for the Redragon / E-YOOSO X-39 PRO gaming mouse.**
-A small Python library and CLI that talks to the mouse directly over HID — no vendor
-software, no bundled binaries, no Windows-only GUI.
+A small Python library, CLI and optional PySide6 desktop app that talk to the mouse directly
+over HID — no vendor software, no bundled binaries, no Windows-only lock-in.
 
 > This project is not affiliated with Redragon or E-YOOSO. It was built by reverse
 > engineering the HID protocol for interoperability. Use it at your own risk.
@@ -37,8 +37,9 @@ software, no bundled binaries, no Windows-only GUI.
 | Automatic timestamped backups before writes | ✅ stable |
 | Dry-run mode and read-back verification | ✅ stable |
 | Software colour cycle / palette | ✅ extra |
+| Desktop GUI (PySide6): overview, DPI, lighting, presets & backups | ✅ stable |
 | Poll rate, button remapping, macros | 🗺️ planned |
-| GUI application | 🗺️ planned |
+| System tray, packaged installers | 🗺️ planned |
 
 Supported hardware: **Redragon X-39 PRO / E-YOOSO X-39 PRO** (VID `0x36B7`, PID `0xFD13`).
 Other mice from the same family may work if they expose the vendor HID interface
@@ -55,10 +56,13 @@ pipx install "x39ctl[hardware] @ git+https://github.com/DeoMatiz/x39ctl"
 # or with pip
 pip install "x39ctl[hardware] @ git+https://github.com/DeoMatiz/x39ctl"
 
+# with the optional PySide6 desktop app
+pip install "x39ctl[hardware,gui] @ git+https://github.com/DeoMatiz/x39ctl"
+
 # development checkout
 git clone https://github.com/DeoMatiz/x39ctl
 cd x39ctl
-python -m pip install -e ".[hardware,dev]"
+python -m pip install -e ".[hardware,dev,gui]"
 ```
 
 Linux users need a udev rule for non-root access: see [docs/linux.md](docs/linux.md).
@@ -112,6 +116,36 @@ RGB lighting:
   3      breathing     #FF00FF         5/9     2/9
   4      breathing     #FFFF00         5/9     2/9
 ```
+
+## GUI
+
+The optional PySide6 desktop app covers everything the CLI can do and adds live previews,
+draft editing and one-click backups:
+
+```bash
+x39ctl gui              # also: x39ctl-gui, or python -m x39ctl gui
+x39ctl --dry-run gui    # inspect the mouse without writing anything
+```
+
+<p align="center">
+  <img src="docs/assets/gui-overview.png" alt="x39ctl GUI — Overview tab" width="820">
+</p>
+
+| Tab | What it does |
+|---|---|
+| **Overview** | Live snapshot: active profile, current DPI, lighting summary, a DPI chart and a table of all five profiles. One-click full backup. |
+| **DPI stages** | Edit X/Y DPI and link flags for all five stages, choose the active stage, and apply only what changed. |
+| **Lighting** | Per-profile effect picker (including experimental effects), colour field with palette, brightness/speed sliders and an animated preview. |
+| **Presets & backups** | Save presets, browse automatic backups, restore a DPI block, a lighting record or a full preset. |
+| **Settings & about** | Device details, dry-run switch, backup folder, version and useful links. |
+
+<p align="center">
+  <img src="docs/assets/gui-lighting.png" alt="x39ctl GUI — Lighting tab" width="820">
+</p>
+
+HID traffic runs on a single worker thread, so the window stays responsive; connection state,
+busy indicator and success/error banners keep you informed. If the `gui` extra is not
+installed, `x39ctl gui` prints the exact install command.
 
 ## Python API
 
@@ -168,15 +202,17 @@ The research was done against `RDCfg.exe` statically and confirmed on real hardw
 ## Development
 
 ```bash
-python -m pip install -e ".[dev]"
-pytest                 # unit tests, no hardware required
+python -m pip install -e ".[dev,gui]"
+pytest                 # unit and headless GUI tests, no hardware required
 ruff check .
 ruff format --check .
 mypy
 ```
 
-The test suite uses an in-memory fake transport, so CI runs without a mouse. Hardware smoke
-tests are marked with `@pytest.mark.hardware` and are skipped by default.
+The test suite uses an in-memory fake transport, so CI runs without a mouse. The GUI tests
+run headless (`QT_QPA_PLATFORM=offscreen`) and are skipped automatically when PySide6 is not
+installed. Hardware smoke tests are marked with `@pytest.mark.hardware` and are skipped by
+default.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for details, and [docs/roadmap.md](docs/roadmap.md)
 for what is planned next.

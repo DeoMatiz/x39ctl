@@ -1,0 +1,427 @@
+"""Headless tests for the PySide6 interface.
+
+Qt's ``offscreen`` platform plugin is selected before PySide6 is imported, so
+these tests run without a display server. They are skipped automatically when
+the optional ``gui`` extra is not installed.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+pytest.importorskip("PySide6")
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication
+
+from conftest import FakeTransport
+from x39ctl.backup import BackupStore
+from x39ctl.cli import build_parser, main
+from x39ctl.device import Mouse
+from x39ctl.errors import DeviceNotFoundError
+from x39ctl.gui.dpi_widgets import DpiSpinBox
+from x39ctl.gui.main_window import MainWindow
+from x39ctl.gui.service import DeviceService
+from x39ctl.gui.theme import apply_theme
+from x39ctl.protocol import LED_ADDRESS_BASE, PROFILE_ADDRESSES
+
+ServiceFactory = Callable[[Path], DeviceService]
+
+
+@pytest.fixture(scope="session")
+def qapp() -> QApplication:
+    app = QApplication.instance()
+    if not isinstance(app, QApplication):
+        app = QApplication(["pytest"])
+    apply_theme(app)
+    return app
+
+
+def wait_until(app: QApplication, predicate: Callable[[], bool], timeout: float = 8.0) -> bool:
+    """Spin the Qt event loop until *predicate* is true (worker tasks finish)."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        app.processEvents()
+        if predicate():
+            for _ in range(3):
+                app.processEvents()
+            return True
+        time.sleep(0.005)
+    app.processEvents()
+    return False
+
+
+@pytest.fixture()
+def make_window(qapp: QApplication, tmp_path: Path):
+    created: list[tuple[MainWindow, DeviceService]] = []
+
+    def build(
+        *,
+        transport: FakeTransport | None = None,
+        auto_refresh: bool = True,
+        dry_run: bool = False,
+        service_factory: ServiceFactory | None = None,
+    ) -> tuple[MainWindow, DeviceService, FakeTransport]:
+        fake = transport if transport is not None else FakeTransport()
+        backup_dir = tmp_path / "backups"
+        backup_dir.mkdir(exist_ok=True)
+        if service_factory is None:
+
+            def factory() -> Mouse:
+                return Mouse(transport=fake, backup_dir=backup_dir)
+
+            service = DeviceService(factory, dry_run=dry_run)
+        else:
+            service = service_factory(backup_dir)
+        window = MainWindow(
+            service,
+            backup_dir=backup_dir,
+            dry_run=dry_run,
+            auto_refresh=auto_refresh,
+        )
+        window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+        window.show()
+        created.append((window, service))
+        return window, service, fake
+
+    yield build
+    for window, service in created:
+        window.close()
+        service.shutdown()
+        window.deleteLater()
+    qapp.processEvents()
+
+
+def test_window_refreshes_against_fake_device(make_window, qapp: QApplication) -> None:
+    window, service, _transport = make_window()
+    assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
+
+    assert window.status_pill.text.text() == "Connected"
+    assert window.busy_label.text() == "Ready"
+    assert window.progress.isVisible() is False
+
+    overview = window.overview
+    assert overview.tile_profile.value.text() == "Profile 1"
+    assert overview.tile_dpi.value.text() == "800"
+    assert overview.tile_light.value.text() == "Breathing"
+    assert overview.tile_connection.value.text() == "Connected"
+    assert overview._rows[0]["effect"].text() == "Breathing"
+
+    dpi_page = window.dpi_page
+    assert dpi_page._loaded_active == 4
+    assert dpi_page._rows[3].radio.isChecked()
+    assert dpi_page._rows[0].values() == (200, 200, True)
+
+    lighting = window.lighting_page
+    assert lighting._mode_key == 0
+    assert lighting.color_edit.text() == "#FF0000"
+    assert lighting.brightness.value() == 5
+    assert lighting.speed.value() == 2
+
+    about = window.about_page
+    assert about._fields["product"].text() == "Fake X-39 PRO"
+    assert about._fields["ids"].text() == "0x36B7 / 0xFD13"
+    assert about._fields["profile"].text() == "1 of 5"
+    assert about._fields["interface"].text() == "fake"
+
+    assert window.presets_page.save_button.isEnabled() is True
+    assert window.presets_page.restore_button.isEnabled() is False
+
+
+def test_navigation_switches_pages(make_window) -> None:
+    window, _service, _transport = make_window(auto_refresh=False)
+
+    window.navigate(2)
+    assert window.stack.currentIndex() == 2
+    assert window._nav_buttons[2].isChecked()
+
+    window._nav_buttons[4].click()
+    assert window.stack.currentIndex() == 4
+    assert window._nav_buttons[4].isChecked()
+    assert not window._nav_buttons[2].isChecked()
+
+    window.navigate(99)
+    window.navigate(-1)
+    assert window.stack.currentIndex() == 4
+
+
+def test_dpi_stage_selection_writes_zero_based_index(make_window, qapp: QApplication) -> None:
+    window, service, transport = make_window()
+    assert wait_until(qapp, lambda: window._connected and not window._busy)
+    page = window.dpi_page
+    block = PROFILE_ADDRESSES[0] + 2
+
+    page._rows[4].radio.click()
+    assert page.apply_button.isEnabled()
+    assert page._rows[4].status.text() == "Will activate"
+
+    page.apply_button.click()
+    assert wait_until(
+        qapp,
+        lambda: (
+            not window._busy and service.last_state is not None and service.last_state.dpi.active_stage == 5
+        ),
+    )
+
+    assert transport.memory[block] == 4
+    writes = [packet for packet in transport.packets if packet[:2] == block.to_bytes(2, "little")]
+    assert [packet[2] for packet in writes] == [4]
+    assert all(packet[2] <= 4 for packet in writes)
+    assert page._loaded_active == 5
+    assert page._rows[4].radio.isChecked()
+    assert page._rows[4].status.text() == "Active"
+    assert page._rows[3].status.text() == "Saved"
+    assert page.apply_button.isEnabled() is False
+    assert window.banner.kind == "success"
+
+
+def test_dpi_edit_and_apply(make_window, qapp: QApplication) -> None:
+    window, service, transport = make_window()
+    assert wait_until(qapp, lambda: window._connected and not window._busy)
+    page = window.dpi_page
+
+    page._rows[0].x_spin.setValue(1200)
+    assert page._rows[0].values() == (1200, 1200, True)
+    assert page.apply_button.isEnabled()
+    assert page._rows[0].status.text() == "Modified"
+    assert page.dirty_count.text() == "1 STAGE MODIFIED"
+
+    page.apply_button.click()
+    assert wait_until(
+        qapp,
+        lambda: (
+            not window._busy
+            and service.last_state is not None
+            and service.last_state.dpi.stages[0].x_dpi == 1200
+        ),
+    )
+
+    block = PROFILE_ADDRESSES[0] + 2
+    record = block + 2
+    code = 1200 // 50
+    expected = bytes([1, code & 0xFF, code >> 8, code & 0xFF, code >> 8])
+    assert bytes(transport.memory[record : record + 5]) == expected
+    writes = [packet for packet in transport.packets if packet[:2] == record.to_bytes(2, "little")]
+    assert writes[-1][2:] == expected
+    assert page._loaded[1] == (1200, 1200, True)
+    assert page.apply_button.isEnabled() is False
+    assert window.banner.kind == "success"
+    assert window.banner.isVisible()
+    assert list(window._backup_dir.glob("dpi_p0_*.bin"))
+
+
+def test_dpi_spinbox_snaps_to_firmware_steps(qapp: QApplication) -> None:
+    assert DpiSpinBox.snap(1) == 50
+    assert DpiSpinBox.snap(824) == 800
+    assert DpiSpinBox.snap(16000) == 16000
+    assert DpiSpinBox.snap(16140) == 16100
+    assert DpiSpinBox.snap(16160) == 16200
+    assert DpiSpinBox.snap(99999) == 32000
+
+    box = DpiSpinBox()
+    box.setValue(15950)
+    box.stepBy(1)
+    assert box.value() == 16000
+    box.stepBy(1)
+    assert box.value() == 16100
+    box.stepBy(-1)
+    assert box.value() == 16000
+
+
+def test_lighting_edit_apply_and_drafts(make_window, qapp: QApplication) -> None:
+    window, service, transport = make_window()
+    assert wait_until(qapp, lambda: window._connected and not window._busy)
+    page = window.lighting_page
+
+    page._effect_buttons[2].click()
+    assert page._mode_key == 2
+    assert page.brightness.slider.isEnabled() is False
+    assert page.speed.slider.isEnabled() is False
+    assert page.brightness.value_label.text() == "Not used"
+    assert page.apply_button.isEnabled()
+
+    page._effect_buttons[0].click()
+    assert page.brightness.slider.isEnabled() is True
+    assert page.brightness.value() == 5
+
+    page.color_edit.setText("#00FF00")
+    assert page.color_edit.property("invalid") is False
+    page.color_edit.setText("#12")
+    assert page.color_edit.property("invalid") is True
+    page.color_edit.setText("#00FF00")
+    page.brightness.slider.setValue(7)
+    page.speed.slider.setValue(4)
+
+    page._chips[1].click()
+    assert page._profile == 1
+    assert page.color_edit.text() == "#FF0000"
+    page._chips[0].click()
+    assert page._profile == 0
+    assert page.color_edit.text() == "#00FF00"
+    assert page.brightness.value() == 7
+    assert page.speed.value() == 4
+
+    page.apply_button.click()
+    assert wait_until(
+        qapp,
+        lambda: (
+            not window._busy
+            and service.last_state is not None
+            and service.last_state.led.states[0].color == (0, 255, 0)
+        ),
+    )
+
+    assert bytes(transport.memory[LED_ADDRESS_BASE : LED_ADDRESS_BASE + 7]) == bytes([0, 255, 0, 2, 2, 1, 4])
+    assert service.last_state is not None
+    assert service.last_state.led.states[0].brightness == 7
+    assert service.last_state.led.states[0].speed == 4
+    assert page._draft() is None
+    assert window.banner.kind == "success"
+    assert window.banner.message.text() == "Lighting was written and verified."
+
+
+def test_backups_save_and_restore(make_window, qapp: QApplication) -> None:
+    window, service, transport = make_window()
+    assert wait_until(qapp, lambda: window._connected and not window._busy)
+    page = window.presets_page
+
+    window.overview.backup_button.click()
+    assert wait_until(qapp, lambda: not window._busy and window.presets_page.table.rowCount() == 1)
+    path = page._paths[0]
+    assert path.name.startswith("preset_")
+    assert path.is_file()
+    assert page.table.item(0, 1).text() == "Full preset"
+    assert page.save_button.isEnabled()
+
+    block = PROFILE_ADDRESSES[0] + 2
+    dpi_raw = bytes(transport.memory[block : block + 32])
+    led_raw = bytes(transport.memory[LED_ADDRESS_BASE : LED_ADDRESS_BASE + 7])
+
+    transport.memory[block : block + 32] = bytes(32)
+    transport.memory[LED_ADDRESS_BASE : LED_ADDRESS_BASE + 7] = bytes([1, 2, 3, 4, 5, 6, 7])
+    page.restore_path(path, confirm=False)
+    assert wait_until(
+        qapp,
+        lambda: (
+            not window._busy
+            and bytes(transport.memory[block : block + 32]) == dpi_raw
+            and bytes(transport.memory[LED_ADDRESS_BASE : LED_ADDRESS_BASE + 7]) == led_raw
+        ),
+    )
+    assert window.banner.kind == "success"
+    assert service.last_state is not None
+    assert service.last_state.dpi.stages[0].x_dpi == 200
+    assert service.last_state.led.states[0].brightness == 5
+
+    dpi_backup = BackupStore(window._backup_dir).save_dpi(0, dpi_raw)
+    transport.memory[block + 2 : block + 8] = bytes([1, 40, 0, 40, 0, 0])
+    page.reload()
+    assert dpi_backup in page._paths
+    page.restore_path(dpi_backup, confirm=False)
+    assert wait_until(
+        qapp,
+        lambda: not window._busy and bytes(transport.memory[block : block + 32]) == dpi_raw,
+    )
+    assert service.last_state is not None
+    assert service.last_state.dpi.stages[0].x_dpi == 200
+
+
+def test_dry_run_toggle_reconnects(make_window, qapp: QApplication) -> None:
+    transport = FakeTransport()
+    holder: dict[str, DeviceService] = {}
+    calls: list[int] = []
+
+    def service_factory(backup_dir: Path) -> DeviceService:
+        def factory() -> Mouse:
+            calls.append(1)
+            transport.dry_run = bool(holder["service"].dry_run)
+            return Mouse(transport=transport, backup_dir=backup_dir)
+
+        service = DeviceService(factory, dry_run=False)
+        holder["service"] = service
+        return service
+
+    window, service, _transport = make_window(transport=transport, service_factory=service_factory)
+    assert wait_until(qapp, lambda: window._connected and not window._busy and len(calls) == 1)
+
+    window.navigate(4)
+    checkbox = window.about_page.dry_run
+    assert checkbox.isChecked() is False
+    checkbox.setChecked(True)
+    assert service.dry_run is True
+    assert window.banner.kind == "warning"
+    assert "Dry-run mode is on" in window.banner.message.text()
+    assert wait_until(qapp, lambda: window._connected and not window._busy and len(calls) == 2)
+    assert transport.dry_run is True
+    assert window.status_pill.text.text() == "Connected"
+    assert window.banner.kind == "warning"
+    assert window.banner.isVisible()
+
+    checkbox.setChecked(False)
+    assert service.dry_run is False
+    assert window.banner.kind == "info"
+    assert wait_until(qapp, lambda: window._connected and not window._busy and len(calls) == 3)
+    assert transport.dry_run is False
+    assert window.status_pill.text.text() == "Connected"
+
+
+def test_offline_error_banner(make_window, qapp: QApplication) -> None:
+    def service_factory(_backup_dir: Path) -> DeviceService:
+        def factory() -> Mouse:
+            raise DeviceNotFoundError("X-39 PRO not found")
+
+        return DeviceService(factory)
+
+    window, _service, _transport = make_window(service_factory=service_factory)
+    assert wait_until(
+        qapp,
+        lambda: not window._busy and window.banner.kind == "error" and window.banner.isVisible(),
+    )
+
+    assert window.status_pill.text.text() == "Offline"
+    assert window.busy_label.text() == "Waiting for device"
+    text = window.banner.message.text()
+    assert "X-39 PRO not found" in text
+    assert "Check that the mouse is connected" in text
+    assert window.overview.tile_connection.value.text() == "Offline"
+    assert window.refresh_button.isEnabled() is True
+
+    window.banner.close_button.click()
+    assert window.banner.isVisible() is False
+
+
+def test_cli_registers_gui_and_reports_missing_pyside(monkeypatch, capsys) -> None:
+    args = build_parser().parse_args(["gui"])
+    assert args.command == "gui"
+    args = build_parser().parse_args(["--dry-run", "gui"])
+    assert args.dry_run is True
+    assert args.command == "gui"
+
+    import x39ctl.gui as gui_package
+
+    seen: list[list[str] | None] = []
+
+    def fake_main(argv=None):
+        seen.append(list(argv) if argv is not None else None)
+        return 0
+
+    monkeypatch.setattr(gui_package, "main", fake_main)
+    assert main(["--dry-run", "gui"]) == 0
+    assert seen == [["--dry-run"]]
+    assert capsys.readouterr().err == ""
+
+    def missing(argv=None):
+        raise ModuleNotFoundError("No module named 'PySide6'", name="PySide6")
+
+    monkeypatch.setattr(gui_package, "main", missing)
+    assert main(["gui"]) == 1
+    captured = capsys.readouterr()
+    assert "PySide6" in captured.err
+    assert "x39ctl[gui]" in captured.err

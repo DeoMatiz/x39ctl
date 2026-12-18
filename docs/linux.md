@@ -40,6 +40,20 @@ Then install the hardware extra:
 pipx install "x39ctl[hardware]"
 ```
 
+## GUI
+
+The optional PySide6 app needs the usual desktop runtime libraries. On minimal Debian or
+Ubuntu systems install them first:
+
+```bash
+sudo apt install libegl1 libxkbcommon0 libdbus-1-3 libxcb-cursor0
+pip install "x39ctl[gui]"
+x39ctl gui
+```
+
+On Wayland, Qt picks the native backend automatically; if the window fails to start, try
+`QT_QPA_PLATFORM=xcb x39ctl gui`.
+
 ## Troubleshooting
 
 Check that the vendor interface is visible:

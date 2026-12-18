@@ -16,6 +16,7 @@ from .protocol import (
     dpi_block_address,
     dpi_stage_address,
     dpi_to_raw,
+    encode_active_stage,
     encode_raw,
     validate_profile,
     validate_stage,
@@ -99,13 +100,19 @@ class DpiController:
         return self.get_all(profile).active_stage
 
     def set_active_stage(self, stage: int, *, profile: int | None = None, verify: bool = True) -> int:
-        """Select the active DPI stage (1..5)."""
+        """Select the active DPI stage (1..5).
+
+        The API uses 1-based stage numbers like the rest of the library, but
+        the firmware stores a 0-based index (``0..4``). Writing ``5`` to the
+        device makes the mouse stop responding, so the value is always
+        converted before it reaches the wire.
+        """
         validate_stage(stage)
 
         self.transport.enter()
         try:
             chosen = self._profile(profile)
-            self.transport.write_short(dpi_block_address(chosen), bytes([stage]))
+            self.transport.write_short(dpi_block_address(chosen), bytes([encode_active_stage(stage)]))
             self.transport.commit(0x02)
             self.transport.commit(0x10)
         finally:
@@ -180,7 +187,10 @@ class DpiController:
         try:
             chosen = self._profile(profile)
             if parsed.active_stage is not None:
-                self.transport.write_short(dpi_block_address(chosen), bytes([parsed.active_stage]))
+                self.transport.write_short(
+                    dpi_block_address(chosen),
+                    bytes([encode_active_stage(parsed.active_stage)]),
+                )
             for index, stage in enumerate(parsed.stages):
                 stage_number = index + 1
                 payload = bytes(

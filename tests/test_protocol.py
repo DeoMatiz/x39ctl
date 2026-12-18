@@ -8,8 +8,10 @@ from x39ctl.protocol import (
     MODES,
     DpiBlock,
     build_led_record,
+    decode_active_stage,
     dpi_to_encoded,
     dpi_to_raw,
+    encode_active_stage,
     encoded_to_dpi,
     parse_led_record,
     raw_to_dpi,
@@ -53,7 +55,7 @@ def test_high_bit_encoding() -> None:
 
 def test_dpi_block_parse_and_serialise() -> None:
     raw = bytearray(DPI_BLOCK_SIZE)
-    raw[0] = 2
+    raw[0] = 1  # 0-based firmware index of stage 2
     for index in range(5):
         offset = 2 + 6 * index
         code = 10 * (index + 1)
@@ -72,6 +74,31 @@ def test_dpi_block_parse_and_serialise() -> None:
 def test_dpi_block_invalid_length() -> None:
     with pytest.raises(ValueError):
         DpiBlock.parse(b"\x00" * 10)
+
+
+@pytest.mark.parametrize(("wire", "stage"), [(0, 1), (1, 2), (3, 4), (4, 5)])
+def test_active_stage_uses_zero_based_wire_value(wire: int, stage: int) -> None:
+    assert encode_active_stage(stage) == wire
+    assert decode_active_stage(wire) == stage
+    raw = bytearray(DPI_BLOCK_SIZE)
+    raw[0] = wire
+    block = DpiBlock.parse(bytes(raw))
+    assert block.active_stage == stage
+    assert block.to_bytes()[0] == wire
+
+
+def test_active_stage_rejects_out_of_range_wire_value() -> None:
+    raw = bytearray(DPI_BLOCK_SIZE)
+    raw[0] = 5  # would freeze the mouse if written back
+    block = DpiBlock.parse(bytes(raw))
+    assert block.active_stage is None
+    assert decode_active_stage(5) is None
+
+
+@pytest.mark.parametrize("stage", [0, 6, -1])
+def test_encode_active_stage_validates_range(stage: int) -> None:
+    with pytest.raises(ValueError):
+        encode_active_stage(stage)
 
 
 def test_led_modes_and_records() -> None:
