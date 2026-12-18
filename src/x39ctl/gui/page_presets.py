@@ -204,7 +204,8 @@ class PresetsPage(QWidget):
     def _selected_path(self) -> Path | None:
         row = self.table.currentRow()
         if 0 <= row < len(self._paths):
-            return self._paths[row]
+            path: Path = self._paths[row]
+            return path
         return None
 
     def _update_buttons(self) -> None:
