@@ -26,9 +26,9 @@ Python-библиотека и CLI, которые общаются с мышь�
 ## Установка
 
 ```bash
-pipx install "x39ctl[hardware] @ git+https://github.com/OWNER/x39ctl"
+pipx install "x39ctl[hardware] @ git+https://github.com/DeoMatiz/x39ctl"
 # или
-pip install "x39ctl[hardware] @ git+https://github.com/OWNER/x39ctl"
+pip install "x39ctl[hardware] @ git+https://github.com/DeoMatiz/x39ctl"
 ```
 
 Linux: см. [docs/linux.md](docs/linux.md) (udev-правило для доступа к `/dev/hidraw*`).

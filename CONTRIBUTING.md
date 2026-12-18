@@ -6,7 +6,7 @@ small, well-tested patches are especially valuable.
 ## Development setup
 
 ```bash
-git clone https://github.com/OWNER/x39ctl
+git clone https://github.com/DeoMatiz/x39ctl
 cd x39ctl
 python -m venv .venv
 # Windows: .venv\Scripts\activate

@@ -40,9 +40,9 @@ dev = [
 x39ctl = "x39ctl.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/OWNER/x39ctl"
-Issues = "https://github.com/OWNER/x39ctl/issues"
-Documentation = "https://github.com/OWNER/x39ctl/tree/main/docs"
+Homepage = "https://github.com/DeoMatiz/x39ctl"
+Issues = "https://github.com/DeoMatiz/x39ctl/issues"
+Documentation = "https://github.com/DeoMatiz/x39ctl/tree/main/docs"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/x39ctl"]

@@ -4,7 +4,8 @@
 
 <p align="center">
   <a href="https://www.python.org/downloads/"><img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-blue"></a>
-  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green"></a>
+  <a href="https://github.com/DeoMatiz/x39ctl/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/DeoMatiz/x39ctl/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-orange">
   <img alt="Platforms" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey">
 </p>
@@ -49,13 +50,13 @@ The library itself is dependency-free; `hidapi` is only needed when talking to h
 
 ```bash
 # isolated CLI install
-pipx install "x39ctl[hardware] @ git+https://github.com/OWNER/x39ctl"
+pipx install "x39ctl[hardware] @ git+https://github.com/DeoMatiz/x39ctl"
 
 # or with pip
-pip install "x39ctl[hardware] @ git+https://github.com/OWNER/x39ctl"
+pip install "x39ctl[hardware] @ git+https://github.com/DeoMatiz/x39ctl"
 
 # development checkout
-git clone https://github.com/OWNER/x39ctl
+git clone https://github.com/DeoMatiz/x39ctl
 cd x39ctl
 python -m pip install -e ".[hardware,dev]"
 ```

@@ -29,5 +29,5 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Protocol documentation and Linux udev instructions.
 - Unit tests with an in-memory fake transport; CI on Linux, Windows and macOS.
 
-[Unreleased]: https://github.com/OWNER/x39ctl/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/OWNER/x39ctl/releases/tag/v0.1.0
+[Unreleased]: https://github.com/DeoMatiz/x39ctl/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/DeoMatiz/x39ctl/releases/tag/v0.1.0
