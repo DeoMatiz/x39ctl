@@ -1,0 +1,55 @@
+name: Bug report
+description: Something does not work as expected
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please do not paste vendor binaries or personal data.
+        For security issues use a private advisory instead (see SECURITY.md).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include the exact command and the output.
+      placeholder: |
+        $ x39ctl led set breathing red
+        error: ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: x39ctl version
+      description: Output of `x39ctl --version` or the commit hash.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - Linux
+        - macOS
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: devices
+    attributes:
+      label: Device information
+      description: Output of `x39ctl devices` and, if possible, `x39ctl info`.
+      render: text
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Re-run with `-vv` for debug logs.
+      render: text

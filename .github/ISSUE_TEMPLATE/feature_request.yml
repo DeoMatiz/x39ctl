@@ -1,0 +1,28 @@
+name: Feature request
+description: Suggest a new capability or device
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: CLI/API shape, expected behaviour, alternatives.
+    validations:
+      required: true
+  - type: textarea
+    id: device
+    attributes:
+      label: Device details (if relevant)
+      description: Model, VID/PID, `x39ctl devices` output, firmware version.
+  - type: textarea
+    id: research
+    attributes:
+      label: Protocol notes / captures
+      description: Any feature-report captures, register addresses or vendor-tool behaviour.
+      render: text

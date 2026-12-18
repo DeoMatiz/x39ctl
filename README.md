@@ -1,0 +1,186 @@
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="x39ctl — control tool for the Redragon / E-YOOSO X-39 PRO" width="900">
+</p>
+
+<p align="center">
+  <a href="https://www.python.org/downloads/"><img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-blue"></a>
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green">
+  <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-orange">
+  <img alt="Platforms" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey">
+</p>
+
+# x39ctl
+
+**Unofficial cross-platform control tool for the Redragon / E-YOOSO X-39 PRO gaming mouse.**
+A small Python library and CLI that talks to the mouse directly over HID — no vendor
+software, no bundled binaries, no Windows-only GUI.
+
+> This project is not affiliated with Redragon or E-YOOSO. It was built by reverse
+> engineering the HID protocol for interoperability. Use it at your own risk.
+
+<p align="center"><a href="README.ru.md">Русская версия</a></p>
+
+---
+
+## Features
+
+| Feature | Status |
+|---|---|
+| Read/write all 5 DPI stages (50–32000 DPI, independent X/Y) | ✅ stable |
+| Select the active DPI stage | ✅ stable |
+| Read/write per-profile RGB lighting | ✅ stable |
+| Effects: breathing, rainbow, static, flash, off | ✅ stable |
+| Colour input: `#RRGGBB`, `#RGB`, `r,g,b`, names | ✅ stable |
+| Experimental firmware effects (`mode3`–`mode8`, `static_dim`) | 🧪 experimental |
+| Full-device JSON presets (DPI + lighting, all profiles) | ✅ stable |
+| Automatic timestamped backups before writes | ✅ stable |
+| Dry-run mode and read-back verification | ✅ stable |
+| Software colour cycle / palette | ✅ extra |
+| Poll rate, button remapping, macros | 🗺️ planned |
+| GUI application | 🗺️ planned |
+
+Supported hardware: **Redragon X-39 PRO / E-YOOSO X-39 PRO** (VID `0x36B7`, PID `0xFD13`).
+Other mice from the same family may work if they expose the vendor HID interface
+`usage_page=0xFFA0, usage=1`.
+
+## Install
+
+The library itself is dependency-free; `hidapi` is only needed when talking to hardware.
+
+```bash
+# isolated CLI install
+pipx install "x39ctl[hardware] @ git+https://github.com/OWNER/x39ctl"
+
+# or with pip
+pip install "x39ctl[hardware] @ git+https://github.com/OWNER/x39ctl"
+
+# development checkout
+git clone https://github.com/OWNER/x39ctl
+cd x39ctl
+python -m pip install -e ".[hardware,dev]"
+```
+
+Linux users need a udev rule for non-root access: see [docs/linux.md](docs/linux.md).
+Close the official vendor tool before using `x39ctl`: it keeps the device open and
+may overwrite your settings.
+
+## Quick start
+
+```bash
+x39ctl info                     # device, DPI stages and lighting at a glance
+x39ctl dpi stage 3              # make DPI stage 3 active
+x39ctl dpi set 1 200            # stage 1 = 200 DPI
+x39ctl dpi set 5 16000          # stage 5 = 16000 DPI
+x39ctl dpi set 2 800 1600       # asymmetric X/Y
+
+x39ctl led mode breathing
+x39ctl led color '#FF6600'
+x39ctl led set breathing '#FF6600' -b 7 -s 5
+x39ctl led off
+x39ctl led on lime              # constant light off -> on
+x39ctl led palette red green blue yellow magenta
+
+x39ctl preset save my-mouse.json
+x39ctl preset apply my-mouse.json
+```
+
+`x39ctl --dry-run <command>` reads the device but only logs writes. `--json` is available
+on `info`, `dpi list/get`, `led list/get` and `preset show` for scripting.
+
+Sample output:
+
+```text
+$ x39ctl info
+Device : USB Gaming Mouse
+VID/PID: 0x36B7:0xFD13
+Profile: 0
+
+DPI stages (profile 0):
+  #   X DPI   Y DPI   link
+* 1     200     200      1
+  2     800     800      1
+  3    1000    1000      1
+  4    2000    2000      1
+  5   16000   16000      1
+
+RGB lighting:
+  profile  mode          colour    brightness  speed
+* 0      breathing     #01FFFF         1/9     3/9
+  1      breathing     #0000FF         5/9     2/9
+  2      breathing     #00FF00         5/9     2/9
+  3      breathing     #FF00FF         5/9     2/9
+  4      breathing     #FFFF00         5/9     2/9
+```
+
+## Python API
+
+```python
+from x39ctl import Mouse
+
+with Mouse() as mouse:
+    print(mouse.info.product)
+    print(mouse.active_profile)
+
+    mouse.dpi.set_active_stage(3)
+    mouse.dpi.set_stage(1, 200)
+    mouse.dpi.set_stage(5, 16000)
+    for stage in mouse.dpi.get_all().stages:
+        print(stage.stage, stage.x_dpi, stage.y_dpi)
+
+    mouse.led.set(mode="breathing", color="#FF6600", brightness=7, speed=5)
+    mouse.led.set(mode="static_dim", color="cyan", brightness=3)  # experimental
+```
+
+Every write is verified by reading the value back unless `verify=False` is passed, and the
+previous state is saved to `~/.x39ctl/backups` first (override with `X39CTL_BACKUP_DIR`).
+
+## How it works
+
+The mouse exposes a vendor HID interface with feature reports. Configuration is written to a
+small register file, then committed:
+
+```text
+02 F5 00                              enter configuration mode
+02 F3 <addr> 00 <len> <payload...>    write a short register block
+02 F1 02 02 / 02 F1 02 10             commit
+02 F5 01                              leave configuration mode
+```
+
+- DPI block: 32 bytes at `profile_address + 2`, five 6-byte records.
+- LED record: 7 bytes at `0x0449 + 8*profile`, `[R][G][B][C1][level][C2][speed]`.
+- Raw DPI codes use 50 DPI steps up to 16000, then 100 DPI steps (high-bit encoding).
+
+The verified protocol notes, register tables and effect codes are in
+[docs/protocol.md](docs/protocol.md); the Python API is described in [docs/api.md](docs/api.md).
+The research was done against `RDCfg.exe` statically and confirmed on real hardware;
+**no vendor binaries or assets are distributed here**.
+
+## Safety
+
+- Backups are written before every configuration change.
+- Writes are read back and compared; mismatches raise `VerificationError`.
+- `--dry-run` never sends configuration writes.
+- Experimental effects are labelled as such — they come from the firmware's effect table but
+  are not exposed by the vendor UI.
+- Do not run the vendor tool and `x39ctl` at the same time.
+
+## Development
+
+```bash
+python -m pip install -e ".[dev]"
+pytest                 # unit tests, no hardware required
+ruff check .
+ruff format --check .
+mypy
+```
+
+The test suite uses an in-memory fake transport, so CI runs without a mouse. Hardware smoke
+tests are marked with `@pytest.mark.hardware` and are skipped by default.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for details, and [docs/roadmap.md](docs/roadmap.md)
+for what is planned next.
+
+## License
+
+MIT — see [LICENSE](LICENSE). "Redragon", "E-YOOSO" and "X-39 PRO" are trademarks of their
+respective owners and are used only to describe compatibility.

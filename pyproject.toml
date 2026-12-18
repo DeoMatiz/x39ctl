@@ -1,0 +1,97 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "x39ctl"
+version = "0.1.0"
+description = "Unofficial cross-platform control tool for the Redragon / E-YOOSO X-39 PRO gaming mouse"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [{ name = "x39ctl contributors" }]
+keywords = ["redragon", "e-yooso", "x-39", "gaming-mouse", "hid", "dpi", "rgb"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: End Users/Desktop",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Operating System :: MacOS",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: System :: Hardware",
+]
+dependencies = []
+
+[project.optional-dependencies]
+hardware = ["hidapi>=0.14.0"]
+dev = [
+  "build>=1.2",
+  "mypy>=1.13",
+  "pre-commit>=4.0",
+  "pytest>=8.3",
+  "pytest-cov>=6.0",
+  "ruff>=0.8",
+]
+
+[project.scripts]
+x39ctl = "x39ctl.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/OWNER/x39ctl"
+Issues = "https://github.com/OWNER/x39ctl/issues"
+Documentation = "https://github.com/OWNER/x39ctl/tree/main/docs"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/x39ctl"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "src/x39ctl",
+  "tests",
+  "docs",
+  "README.md",
+  "README.ru.md",
+  "LICENSE",
+  "CHANGELOG.md",
+  "CONTRIBUTING.md",
+  "SECURITY.md",
+]
+
+[tool.pytest.ini_options]
+addopts = "-ra"
+testpaths = ["tests"]
+markers = [
+  "hardware: tests that require a physical X-39 PRO mouse (skipped by default)",
+]
+
+[tool.coverage.run]
+source = ["x39ctl"]
+branch = true
+
+[tool.ruff]
+target-version = "py310"
+line-length = 110
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["x39ctl"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+warn_unreachable = true
+disallow_any_generics = true
+no_implicit_reexport = true
+pretty = true
+files = ["src"]
+
+[[tool.mypy.overrides]]
+module = ["hid", "hid.*"]
+ignore_missing_imports = true
