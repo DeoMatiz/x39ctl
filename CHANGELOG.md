@@ -4,13 +4,37 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-18
+
+### Added
+
+- Hardware macros: read/write all 20 macro slots (report `04`, 1024-byte packets), raw
+  3-byte `MAP:LO:HI` event triples, vendor `06 01 00` framing handled automatically.
+- Vendor `.MSMACRO` import (`x39ctl macro set --from-msmacro FILE`, `load_msmacro()`).
+- Per-profile button maps: read-modify-write of the six physical button entries; bind any
+  button to a macro slot with a repeat count and restore the factory function on unbind.
+- Full vendor Apply sequence (system + lighting readback, five maps, commits, used macro
+  slots) used by `bind`, `unbind`, `apply` and `restore`.
+- `x39ctl macro` CLI (`list`, `show`, `set`, `clear`, `bind`, `unbind`, `apply`, `backup`,
+  `restore`) with `--json`, `--dry-run`, `--apply/--no-apply` and `-p/--profile`.
+- Python API: `mouse.macros` (`MacroController`), `MacroEvent`, `MacroBlock`, `ButtonMap`,
+  `ButtonBinding`, `MacroBinding`, `MacroInfo`, `macro_slot_address`, `parse_msmacro`.
+- JSON backups of button maps and macro slots (`macro backup` / `macro restore`).
+- GUI page **Macros & buttons**: 20-slot table, event editor, `.MSMACRO` import, button
+  binding with repeat count, factory restore, apply and backup.
+- Safety guard: binding the left button never writes the known-bad `0x82` value; maps are
+  read back and only the selected entry changes.
+
+### Changed
+
+- `docs/protocol.md` documents report `04` reads/writes, button map layout, macro slot
+  addresses, event framing and the rebuilt Apply sequence.
+- GUI now has six tabs; Presets & backups and Settings & about moved one position right.
 
 ### Planned
 
 - Poll rate control (125/250/500/1000 Hz).
-- Button remapping.
-- Macro upload.
+- Remaining button functions (keyboard/media keys) beyond macro bindings.
 - Per-application profile switching.
 - System tray and packaged installers.
 
@@ -55,6 +79,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Protocol documentation and Linux udev instructions.
 - Unit tests with an in-memory fake transport; CI on Linux, Windows and macOS.
 
-[Unreleased]: https://github.com/DeoMatiz/x39ctl/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/DeoMatiz/x39ctl/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/DeoMatiz/x39ctl/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/DeoMatiz/x39ctl/releases/tag/v0.2.0
 [0.1.0]: https://github.com/DeoMatiz/x39ctl/releases/tag/v0.1.0

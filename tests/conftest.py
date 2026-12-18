@@ -9,6 +9,13 @@ import pytest
 from x39ctl.backup import BackupStore
 from x39ctl.dpi import DpiController
 from x39ctl.led import LedController
+from x39ctl.macro import (
+    BUTTON_MAP_SIZE,
+    MACRO_RECORD_SIZE,
+    MACRO_SLOT_COUNT,
+    macro_slot_address,
+)
+from x39ctl.macro_controller import MacroController
 from x39ctl.protocol import (
     LED_ADDRESS_BASE,
     LED_ADDRESS_STRIDE,
@@ -17,15 +24,39 @@ from x39ctl.protocol import (
 )
 from x39ctl.transport import DeviceInfo
 
+#: Captured factory button-map payload (profile 1 in the vendor capture).
+DEFAULT_MAP_PAYLOAD = bytes.fromhex(
+    "05000400010500050000010a000a0000011400140000011e001e000001280028"
+    "0000000000000000000000000000000000000000000000000000000000000000"
+    "06008100000082000000830000009981030a8a0000008900000090001e009000"
+    "1f00900020009000210090002200900023009000240090002500900026009000"
+    "270090005700900056008d0000000000000000000000000000008b0000008c00"
+    "0000ffffffff000000000000000000"
+)
+MAP_HEADERS = {
+    0: bytes.fromhex("05000100"),
+    1: bytes.fromhex("05000400"),
+    2: bytes.fromhex("05000200"),
+    3: bytes.fromhex("05000300"),
+    4: bytes.fromhex("05000400"),
+}
+
+
+def default_map_payload(profile: int) -> bytes:
+    assert len(DEFAULT_MAP_PAYLOAD) == BUTTON_MAP_SIZE
+    return MAP_HEADERS[profile] + DEFAULT_MAP_PAYLOAD[4:]
+
 
 class FakeTransport:
     """A tiny register-file emulation of the HID protocol."""
 
     def __init__(self) -> None:
-        self.memory = bytearray(0x800)
+        self.memory = bytearray(0x1600)
         self.active = 0
         self.dry_run = False
         self.packets: list[bytes] = []
+        self.commits: list[int] = []
+        self.report04_writes: list[tuple[int, bytes, int, int]] = []
         self.info = DeviceInfo(
             vendor_id=0x36B7,
             product_id=0xFD13,
@@ -36,6 +67,14 @@ class FakeTransport:
             usage_page=0xFFA0,
             usage=1,
         )
+        # The button map at PROFILE_ADDRESSES[p] and the 32-byte DPI block at
+        # PROFILE_ADDRESSES[p] + 2 overlap (the DPI block is map payload
+        # bytes 2..33), so the maps are preloaded first and DPI is written on
+        # top of them, exactly like the real device's register layout.
+        for profile in range(PROFILE_COUNT):
+            self.memory[PROFILE_ADDRESSES[profile] : PROFILE_ADDRESSES[profile] + BUTTON_MAP_SIZE] = (
+                default_map_payload(profile)
+            )
         for base in PROFILE_ADDRESSES:
             block = base + 2
             self.memory[block] = 3  # 0-based firmware index of stage 4
@@ -50,6 +89,9 @@ class FakeTransport:
         for profile in range(PROFILE_COUNT):
             address = LED_ADDRESS_BASE + LED_ADDRESS_STRIDE * profile
             self.memory[address : address + 7] = bytes([255, 0, 0, 2, 4, 1, 2])
+        for slot in range(1, MACRO_SLOT_COUNT + 1):
+            address = macro_slot_address(slot)
+            self.memory[address : address + MACRO_RECORD_SIZE] = b"\xff" * MACRO_RECORD_SIZE
 
     # -- lifecycle ---------------------------------------------------------
     def open(self) -> FakeTransport:
@@ -66,7 +108,7 @@ class FakeTransport:
         pass
 
     def commit(self, mask: int) -> None:
-        pass
+        self.commits.append(mask)
 
     def write_short(self, address: int, payload: bytes, *, length: int | None = None) -> None:
         payload = bytes(payload)
@@ -81,6 +123,9 @@ class FakeTransport:
 
     def write_report(self, report: bytes) -> None:
         report = bytes(report)
+        self.packets.append(report)
+        if self.dry_run:
+            return
         if report[0] == 0x03 and report[1] == 0xF3 and report[2] == 0x46:
             for profile in range(PROFILE_COUNT):
                 offset = 10 + 8 * profile
@@ -90,6 +135,21 @@ class FakeTransport:
             address = report[2] | (report[3] << 8)
             length = report[4]
             self.memory[address : address + length] = report[8 : 8 + length]
+
+    def read_report04(self, address: int, size: int, *, buffer: int | None = None, retries: int = 3) -> bytes:
+        if not 0 < size <= 0x3FC:
+            raise ValueError(f"report 04 read size must be 1..1020, got {size}")
+        return bytes(self.memory[address : address + size])
+
+    def write_report04(self, address: int, payload: bytes, *, size: int = 256, extra: int = 0) -> None:
+        payload = bytes(payload)
+        if size not in (256, 1024):
+            raise ValueError(f"report 04 write size must be 256 or 1024, got {size}")
+        if not 0 < len(payload) <= size - 8:
+            raise ValueError(f"report 04 payload must be 1..{size - 8} bytes, got {len(payload)}")
+        if not self.dry_run:
+            self.memory[address : address + len(payload)] = payload
+        self.report04_writes.append((address, payload, size, extra))
 
     def active_profile(self) -> int:
         return self.active
@@ -113,6 +173,11 @@ def dpi(transport: FakeTransport, backups: BackupStore) -> DpiController:
 @pytest.fixture()
 def led(transport: FakeTransport, backups: BackupStore) -> LedController:
     return LedController(transport, backups)  # type: ignore[arg-type]
+
+
+@pytest.fixture()
+def macros(transport: FakeTransport, backups: BackupStore) -> MacroController:
+    return MacroController(transport, backups)  # type: ignore[arg-type]
 
 
 @pytest.fixture()

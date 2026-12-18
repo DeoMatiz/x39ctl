@@ -1,10 +1,20 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from x39ctl.dpi import DpiController
 from x39ctl.errors import VerificationError
 from x39ctl.led import LedController
+from x39ctl.macro import (
+    DEFAULT_BUTTON_ENTRIES,
+    MACRO_PAYLOAD_SIZE,
+    MacroEvent,
+    macro_slot_address,
+)
+from x39ctl.macro_controller import MacroController
+from x39ctl.protocol import PROFILE_ADDRESSES
 
 
 def test_dpi_set_and_get(dpi: DpiController) -> None:
@@ -131,3 +141,145 @@ def test_led_get_all(led: LedController) -> None:
     info = led.get_all()
     assert len(info.states) == 5
     assert info.active_profile == 0
+
+
+# --------------------------------------------------------------------------- #
+# Button maps and macros
+# --------------------------------------------------------------------------- #
+def test_macro_get_all(macros: MacroController) -> None:
+    info = macros.get_all()
+    assert len(info.maps) == 5
+    assert len(info.slots) == 20
+    assert all(block.is_unprogrammed for block in info.slots)
+    assert info.active_profile == 0
+    data = info.to_dict()
+    assert data["slots"][0]["address"] == "0x0478"
+    assert data["slots"][-1]["address"] == "0x1350"
+
+
+def test_macro_set_slot_writes_1024_byte_report(macros: MacroController, transport) -> None:
+    events = [MacroEvent(1, 1, 0), MacroEvent(1, 1, 1)]
+    block = macros.set_slot(3, events)
+    assert block.events == tuple(events)
+    assert macros.get_slot(3).events == tuple(events)
+
+    address, payload, size, extra = transport.report04_writes[-1]
+    assert address == macro_slot_address(3)
+    assert size == 1024
+    assert extra == 0x30
+    assert len(payload) == MACRO_PAYLOAD_SIZE
+    assert payload[:6] == bytes((1, 1, 0, 1, 1, 1))
+
+
+def test_macro_clear_slot(macros: MacroController) -> None:
+    macros.set_slot(4, [MacroEvent(2, 30, 0)])
+    cleared = macros.clear_slot(4)
+    assert cleared.events == ()
+    assert macros.get_slot(4).events == ()
+
+
+def test_macro_bind_applies_vendor_sequence(macros: MacroController, transport) -> None:
+    transport.commits.clear()
+    button_map = macros.bind(5, 2, loops=3)
+    assert button_map.entry(5) == bytes((0x91, 1, 3, 0))
+    assert macros.get_map().binding_at(5).label == "macro slot 2, loops 3"
+
+    written = [(address, size, extra) for address, _payload, size, extra in transport.report04_writes]
+    assert written[:5] == [(address, 256, 0) for address in PROFILE_ADDRESSES]
+    assert written[5] == (macro_slot_address(2), 1024, 0x30)
+    assert transport.commits == [0x04, 0x01, 0x02, 0x08, 0x10]
+
+    headers = [packet[:5] for packet in transport.packets]
+    assert bytes((0x03, 0xF3, 0x20, 0x00, 0x20)) in headers
+    assert bytes((0x03, 0xF3, 0x46, 0x04, 0x32)) in headers
+
+
+def test_macro_apply_only_writes_used_slots(macros: MacroController, transport) -> None:
+    transport.report04_writes.clear()
+    macros.apply()
+    assert all(size == 256 for _address, _payload, size, _extra in transport.report04_writes)
+
+    macros.bind(4, 5)
+    transport.report04_writes.clear()
+    macros.apply()
+    slots = [(address, size) for address, _payload, size, _extra in transport.report04_writes if size == 1024]
+    assert slots == [(macro_slot_address(5), 1024)]
+
+
+def test_macro_bind_without_apply_only_writes_one_map(macros: MacroController, transport) -> None:
+    transport.report04_writes.clear()
+    macros.bind(2, 1, apply=False)
+    assert [size for _address, _payload, size, _extra in transport.report04_writes] == [256]
+    assert macros.get_map().binding_at(2).slot == 1
+
+
+def test_macro_unbind_restores_factory_function(macros: MacroController) -> None:
+    macros.bind(2, 1)
+    restored = macros.unbind(2)
+    assert restored.entry(2) == DEFAULT_BUTTON_ENTRIES[1]
+    assert macros.get_map().binding_at(2).kind == "function"
+
+
+def test_macro_unbind_left_button_is_safe(macros: MacroController) -> None:
+    macros.bind(1, 1)
+    restored = macros.unbind(1)
+    assert restored.entry(1) == bytes((0x81, 0, 0, 0))
+
+
+def test_macro_bind_profile(macros: MacroController) -> None:
+    macros.bind(3, 6, profile=3)
+    assert macros.get_map(3).binding_at(3).slot == 6
+    assert macros.get_map(0).binding_at(3).slot is None
+
+
+def test_macro_validation(macros: MacroController) -> None:
+    with pytest.raises(ValueError):
+        macros.bind(0, 1)
+    with pytest.raises(ValueError):
+        macros.bind(1, 21)
+    with pytest.raises(ValueError):
+        macros.bind(1, 1, loops=0)
+    with pytest.raises(ValueError):
+        macros.get_slot(21)
+    with pytest.raises(ValueError):
+        macros.get_map(profile=5)
+
+
+def test_macro_verification_failure(macros: MacroController, transport) -> None:
+    def broken_write(address: int, payload: bytes, *, size: int = 256, extra: int = 0) -> None:
+        pass
+
+    transport.write_report04 = broken_write  # type: ignore[method-assign]
+    with pytest.raises(VerificationError):
+        macros.set_slot(1, [MacroEvent(1, 1, 0)])
+
+
+def test_macro_dry_run_leaves_device_untouched(macros: MacroController, transport) -> None:
+    transport.dry_run = True
+    block = macros.set_slot(2, [MacroEvent(1, 1, 0)])
+    assert block.events == (MacroEvent(1, 1, 0),)
+    assert transport.memory[macro_slot_address(2) : macro_slot_address(2) + 3] == b"\xff\xff\xff"
+
+
+def test_macro_backup_and_restore(macros: MacroController) -> None:
+    macros.set_slot(1, [MacroEvent(1, 1, 0)])
+    macros.bind(4, 1)
+    original = macros.get_all()
+    path = macros.backup()
+    assert path.exists()
+
+    macros.set_slot(1, [MacroEvent(2, 30, 0)])
+    macros.unbind(4)
+    macros.bind(6, 9)
+    restored = macros.restore(path)
+
+    assert restored.slots[0].events == original.slots[0].events
+    for profile in range(5):
+        assert restored.maps[profile].raw == original.maps[profile].raw
+
+
+def test_macro_restore_rejects_empty_backup(macros: MacroController, tmp_path: Path) -> None:
+    path = tmp_path / "empty.json"
+    path.write_text('{"kind": "macros", "maps": {}, "slots": {}}', encoding="utf-8")
+    with pytest.raises(ValueError):
+        macros.restore(path)

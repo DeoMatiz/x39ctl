@@ -18,6 +18,7 @@ from ..device import Mouse
 from ..dpi import DpiInfo
 from ..errors import DeviceNotFoundError, ProtocolError, VerificationError, X39Error
 from ..led import LedInfo
+from ..macro_controller import MacroInfo
 from ..transport import DeviceInfo
 
 MouseFactory = Callable[[], Mouse]
@@ -31,17 +32,20 @@ class DeviceState:
     active_profile: int
     dpi: DpiInfo
     led: LedInfo
+    macros: MacroInfo
 
 
 def read_state(mouse: Mouse) -> DeviceState:
     """Read the device in one go (called on the worker thread)."""
     dpi = mouse.dpi.get_all()
     led = mouse.led.get_all()
+    macros = mouse.macros.get_all()
     return DeviceState(
         info=mouse.info,
         active_profile=led.active_profile,
         dpi=dpi,
         led=led,
+        macros=macros,
     )
 
 

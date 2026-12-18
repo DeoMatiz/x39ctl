@@ -1,0 +1,245 @@
+"""Unit tests for the pure button-map / macro encodings."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from conftest import default_map_payload
+from x39ctl.macro import (
+    BUTTON_MAP_SIZE,
+    BUTTON_TABLE_OFFSET,
+    DEFAULT_BUTTON_ENTRIES,
+    MACRO_ADDRESS_BASE,
+    MACRO_PAYLOAD_SIZE,
+    MACRO_SLOT_COUNT,
+    MACRO_TRAILER,
+    ButtonBinding,
+    ButtonMap,
+    MacroBinding,
+    MacroBlock,
+    MacroEvent,
+    format_msmacro,
+    load_msmacro,
+    macro_slot_address,
+    maps_to_dict,
+    parse_msmacro,
+    serialize_macro_events,
+    used_macro_slots,
+    validate_button,
+    validate_loops,
+    validate_slot,
+)
+
+
+def test_slot_addresses() -> None:
+    assert macro_slot_address(1) == MACRO_ADDRESS_BASE
+    assert macro_slot_address(2) == MACRO_ADDRESS_BASE + 0xC8
+    assert macro_slot_address(MACRO_SLOT_COUNT) == 0x1350
+
+
+@pytest.mark.parametrize("slot", [0, -1, 21, True, "1"])
+def test_invalid_slots(slot: object) -> None:
+    with pytest.raises(ValueError):
+        validate_slot(slot)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("button", [0, 7, -2])
+def test_invalid_buttons(button: int) -> None:
+    with pytest.raises(ValueError):
+        validate_button(button)
+
+
+@pytest.mark.parametrize("loops", [0, 256, -1])
+def test_invalid_loops(loops: int) -> None:
+    with pytest.raises(ValueError):
+        validate_loops(loops)
+
+
+def test_event_parse_variants() -> None:
+    assert MacroEvent.parse("1:1:0") == MacroEvent(1, 1, 0)
+    assert MacroEvent.parse("0x84:0x28:0x00") == MacroEvent(132, 40, 0)
+    assert MacroEvent.parse("132,40,0") == MacroEvent(132, 40, 0)
+    assert MacroEvent.from_bytes(bytes((6, 2, 0))).hex == "06 02 00"
+
+
+@pytest.mark.parametrize("text", ["1:2", "1:2:3:4", "300:0:0", "x:0:0", "1:-1:0"])
+def test_event_parse_rejects_garbage(text: str) -> None:
+    with pytest.raises(ValueError):
+        MacroEvent.parse(text)
+
+
+def test_serialize_groups_of_four() -> None:
+    events = [MacroEvent(1, index, 0) for index in range(5)]
+    payload = serialize_macro_events(events)
+    assert len(payload) == MACRO_PAYLOAD_SIZE
+    assert payload[:12] == bytes((1, 0, 0, 1, 1, 0, 1, 2, 0, 1, 3, 0))
+    assert payload[12:15] == MACRO_TRAILER
+    assert payload[15:18] == bytes((1, 4, 0))
+    assert payload[18:21] == MACRO_TRAILER
+    assert MacroBlock.parse(payload).events == tuple(events)
+
+
+def test_serialize_exact_multiple_of_four() -> None:
+    events = [MacroEvent(1, index, 0) for index in range(4)]
+    payload = serialize_macro_events(events)
+    assert payload[12:15] == MACRO_TRAILER
+    assert MacroBlock.parse(payload).events == tuple(events)
+
+
+def test_empty_macro() -> None:
+    block = MacroBlock.empty()
+    payload = block.to_bytes()
+    assert payload[:3] == MACRO_TRAILER
+    assert payload[3:] == bytes(MACRO_PAYLOAD_SIZE - 3)
+    assert block.is_empty
+    assert not block.is_unprogrammed
+    assert MacroBlock.parse(payload).events == ()
+
+
+def test_unprogrammed_slot() -> None:
+    block = MacroBlock.parse(b"\xff" * MACRO_PAYLOAD_SIZE)
+    assert block.events == ()
+    assert block.is_unprogrammed
+    assert block.is_empty
+
+
+def test_padding_stops_parsing() -> None:
+    payload = bytes((1, 1, 0)) + bytes(MACRO_PAYLOAD_SIZE - 3)
+    assert MacroBlock.parse(payload).events == (MacroEvent(1, 1, 0),)
+
+
+def test_raw_mode_keeps_map6_events() -> None:
+    events = [MacroEvent(6, 250, 0), MacroEvent(4, 40, 0), MacroEvent(132, 40, 0)]
+    payload = serialize_macro_events(events)
+    assert payload[:9] == bytes((6, 250, 0, 4, 40, 0, 132, 40, 0))
+    assert MacroBlock.parse(payload).events == tuple(events)
+
+
+def test_too_long_macro() -> None:
+    with pytest.raises(ValueError):
+        serialize_macro_events([MacroEvent(1, index, 0) for index in range(70)])
+
+
+def test_button_map_defaults() -> None:
+    button_map = ButtonMap.parse(default_map_payload(1))
+    labels = [binding.label for binding in button_map.bindings]
+    assert labels == [
+        "left click",
+        "right click",
+        "middle click",
+        "DPI function",
+        "button 5 function",
+        "button 6 function",
+    ]
+    assert button_map.bound_slots() == ()
+
+
+def test_button_map_preserves_untouched_bytes() -> None:
+    original = default_map_payload(2)
+    button_map = ButtonMap.parse(original).bind_button(5, 7, loops=3)
+    assert button_map.entry(5) == bytes((0x91, 6, 3, 0))
+    offset = BUTTON_TABLE_OFFSET + 4 * 4
+    assert button_map.raw[:offset] == original[:offset]
+    assert button_map.raw[offset + 4 :] == original[offset + 4 :]
+    assert len(button_map.raw) == BUTTON_MAP_SIZE
+
+
+def test_button_map_unbind_restores_factory_entry() -> None:
+    button_map = ButtonMap.parse(default_map_payload(0))
+    bound = button_map.bind_button(2, 1)
+    assert bound.binding_at(2).slot == 1
+    restored = bound.unbind_button(2)
+    assert restored.entry(2) == DEFAULT_BUTTON_ENTRIES[1]
+    assert restored.binding_at(2).kind == "function"
+
+
+def test_left_button_never_gets_right_click_value() -> None:
+    button_map = ButtonMap.parse(default_map_payload(1))
+    with pytest.raises(ValueError):
+        button_map.with_entry(1, bytes((0x82, 0, 0, 0)))
+    # 0x82 is fine for other buttons and 0x81 is fine for the left button.
+    assert button_map.with_entry(2, bytes((0x82, 0, 0, 0))).entry(2)[0] == 0x82
+    assert button_map.with_entry(1, bytes((0x81, 0, 0, 0))).entry(1)[0] == 0x81
+
+
+def test_binding_decoding() -> None:
+    binding = ButtonBinding.from_entry(1, bytes((0x91, 0x00, 0x01, 0x00)))
+    assert binding.kind == "macro"
+    assert (binding.slot, binding.loops) == (1, 1)
+    assert binding.label == "macro slot 1"
+
+    binding = ButtonBinding.from_entry(2, MacroBinding(20, 255).to_bytes())
+    assert (binding.slot, binding.loops) == (20, 255)
+    assert "255" in binding.label
+
+    for flag in (0x40, 0x80):
+        opaque = ButtonBinding.from_entry(3, bytes((0x91, flag, 0xFF, 0xFF)))
+        assert opaque.kind == "opaque"
+        assert opaque.repeat_flag == flag
+        assert opaque.macro is None
+        assert "preserved" in opaque.label
+
+    assert ButtonBinding.from_entry(4, bytes((0x82, 0, 0, 0))).label == "right click"
+    assert ButtonBinding.from_entry(5, bytes((0x91, 0, 0, 0))).kind == "opaque"
+
+
+def test_used_macro_slots() -> None:
+    maps = [
+        ButtonMap.parse(default_map_payload(0)),
+        ButtonMap.parse(default_map_payload(1)).bind_button(3, 4).bind_button(4, 2),
+        ButtonMap.parse(default_map_payload(2)).bind_button(6, 4),
+    ]
+    assert used_macro_slots(maps) == (2, 4)
+
+
+def test_maps_to_dict() -> None:
+    maps = {0: ButtonMap.parse(default_map_payload(0))}
+    result = maps_to_dict(maps)
+    assert list(result) == ["0"]
+    assert bytes.fromhex(result["0"]) == default_map_payload(0)
+
+
+MSMACRO = """[Setting]
+MacroFilePath=combo1.MSMACRO
+DefaultDelay=10
+DelayType=0
+LoopType=0
+LoopTime=1
+Count=4
+Map_0=132
+DataH_0=0
+DataL_0=4
+Map_1=132
+DataH_1=2
+DataL_1=4
+Map_2=1
+DataH_2=0
+DataL_2=1
+Map_3=1
+DataH_3=1
+DataL_3=1
+"""
+
+
+def test_parse_msmacro() -> None:
+    events = parse_msmacro(MSMACRO)
+    assert events == [
+        MacroEvent(132, 4, 0),
+        MacroEvent(132, 4, 2),
+        MacroEvent(1, 1, 0),
+        MacroEvent(1, 1, 1),
+    ]
+
+
+def test_msmacro_roundtrip(tmp_path: Path) -> None:
+    events = parse_msmacro(MSMACRO)
+    path = tmp_path / "combo.MSMACRO"
+    path.write_text(format_msmacro(events, "combo"), encoding="utf-8")
+    assert load_msmacro(path) == events
+
+
+def test_msmacro_ignores_broken_lines() -> None:
+    text = "[Setting]\nCount=x\nMap_0=1\nDataL_0=notanumber\nMap_1=300\n"
+    assert parse_msmacro(text) == [MacroEvent(1, 0, 0)]

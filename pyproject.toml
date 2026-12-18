@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "x39ctl"
-version = "0.2.0"
+version = "0.3.0"
 description = "Unofficial cross-platform control tool for the Redragon / E-YOOSO X-39 PRO gaming mouse"
 readme = "README.md"
 license = { file = "LICENSE" }

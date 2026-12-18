@@ -257,6 +257,79 @@ class Transport:
             log.debug("stale block read (attempt %d/%d): %s", attempt + 1, retries, last_error)
         raise ProtocolError(last_error)
 
+    def read_report04(
+        self,
+        address: int,
+        size: int,
+        *,
+        buffer: int | None = None,
+        retries: int = 3,
+    ) -> bytes:
+        """Read up to 1020 bytes through the large Report ``0x04`` channel.
+
+        The request is an 8-byte feature report ``04 F2 <addr> <len> 00 00``;
+        the response echoes the address and carries the payload at offset 8.
+        Report ``0x04`` is used for the 175-byte profile button maps and the
+        200-byte macro slots.
+        """
+        if not 0 < size <= 0x3FC:
+            raise ValueError(f"report 04 read size must be 1..1020, got {size}")
+        if buffer is None:
+            buffer = 0x400 if size > 0xF8 else 0x100
+        report = bytearray(8)
+        report[0], report[1] = 0x04, 0xF2
+        report[2], report[3] = address & 0xFF, (address >> 8) & 0xFF
+        report[4], report[5] = size & 0xFF, (size >> 8) & 0xFF
+        last_error = ""
+        for attempt in range(retries):
+            self._send(report, wait=0.05 + 0.02 * attempt)
+            response = self._get(0x04, buffer)
+            if (
+                len(response) >= 8 + size
+                and response[0] == 0x04
+                and response[1] == 0x08
+                and response[6] == 0xFA
+                and response[7] == 0xFA
+            ):
+                echoed = response[2] | (response[3] << 8)
+                if echoed == address:
+                    return response[8 : 8 + size]
+                last_error = f"response address {echoed:#06x} does not match {address:#06x}"
+            else:
+                last_error = f"unexpected report 04 response: {response[:8].hex(' ')}"
+            log.debug("stale report 04 read (attempt %d/%d): %s", attempt + 1, retries, last_error)
+        raise ProtocolError(last_error)
+
+    def write_report04(
+        self,
+        address: int,
+        payload: bytes,
+        *,
+        size: int = 256,
+        extra: int = 0,
+    ) -> None:
+        """Write a block through the large Report ``0x04`` channel.
+
+        *size* is the full feature-report length: 256 bytes for the profile
+        button maps (175-byte payload) and 1024 bytes for macro slots
+        (200-byte payload). The capture of the official tool shows a trailing
+        ``0x30`` byte on macro slot reports; pass ``extra=0x30`` to reproduce
+        it.
+        """
+        payload = bytes(payload)
+        if size not in (256, 1024):
+            raise ValueError(f"report 04 write size must be 256 or 1024, got {size}")
+        if not 0 < len(payload) <= size - 8:
+            raise ValueError(f"report 04 payload must be 1..{size - 8} bytes, got {len(payload)}")
+        report = bytearray(size)
+        report[0], report[1] = 0x04, 0xF3
+        report[2], report[3] = address & 0xFF, (address >> 8) & 0xFF
+        report[4], report[5] = len(payload) & 0xFF, (len(payload) >> 8) & 0xFF
+        report[8 : 8 + len(payload)] = payload
+        if extra:
+            report[-1] = extra & 0xFF
+        self._send(report, is_write=True)
+
     def write_report(self, report: bytes | bytearray) -> None:
         """Send a complete feature report (used for the 64-byte LED packet)."""
         self._send(report, is_write=True)

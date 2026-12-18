@@ -30,6 +30,7 @@ from x39ctl.gui.dpi_widgets import DpiSpinBox
 from x39ctl.gui.main_window import MainWindow
 from x39ctl.gui.service import DeviceService
 from x39ctl.gui.theme import apply_theme
+from x39ctl.macro import BUTTON_TABLE_OFFSET, DEFAULT_BUTTON_ENTRIES, MacroEvent
 from x39ctl.protocol import LED_ADDRESS_BASE, PROFILE_ADDRESSES
 
 ServiceFactory = Callable[[Path], DeviceService]
@@ -351,7 +352,7 @@ def test_dry_run_toggle_reconnects(make_window, qapp: QApplication) -> None:
     window, service, _transport = make_window(transport=transport, service_factory=service_factory)
     assert wait_until(qapp, lambda: window._connected and not window._busy and len(calls) == 1)
 
-    window.navigate(4)
+    window.navigate(5)
     checkbox = window.about_page.dry_run
     assert checkbox.isChecked() is False
     checkbox.setChecked(True)
@@ -425,3 +426,152 @@ def test_cli_registers_gui_and_reports_missing_pyside(monkeypatch, capsys) -> No
     captured = capsys.readouterr()
     assert "PySide6" in captured.err
     assert "x39ctl[gui]" in captured.err
+
+
+def test_macros_page_loads_slots_and_bindings(make_window, qapp: QApplication) -> None:
+    window, service, _transport = make_window()
+    assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
+    page = window.macros_page
+    assert page.slot_table.rowCount() == 20
+    assert page.slot_table.item(0, 0).text() == "1"
+    assert page.slot_table.item(0, 1).text() == "0"
+    assert page.slot_table.item(0, 3).text() == "(unprogrammed)"
+    assert page.slot_table.item(19, 0).text() == "20"
+    assert page.slot_title.text() == "Slot 1 \u00b7 0x0478"
+    assert page.slot_state.text() == "unprogrammed"
+    assert page.save_button.isEnabled() is False
+    assert page.bind_button.isEnabled() is True
+    assert page.binding_status.text() == "Profile 1 \u00b7 button 1: left click"
+    assert page.left_warning.isHidden() is False
+
+    page.button_combo.setCurrentIndex(3)
+    assert page.binding_status.text() == "Profile 1 \u00b7 button 4: DPI function"
+    assert page.left_warning.isHidden() is True
+
+
+def test_macros_page_save_and_bind(make_window, qapp: QApplication) -> None:
+    window, service, transport = make_window()
+    assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
+    page = window.macros_page
+
+    page.slot_table.setCurrentCell(2, 0)
+    assert page._selected_slot == 3
+    assert page.slot_title.text() == "Slot 3 \u00b7 0x0608"
+    assert page.editor.toPlainText() == ""
+
+    page.editor.setPlainText("1:1:0\n1:1:1")
+    assert page._dirty is True
+    assert page.save_button.isEnabled() is True
+    page.save_button.click()
+    assert wait_until(
+        qapp,
+        lambda: (
+            not window._busy
+            and service.last_state is not None
+            and service.last_state.macros.slots[2].events == (MacroEvent(1, 1, 0), MacroEvent(1, 1, 1))
+        ),
+    )
+    assert window.banner.kind == "success"
+    assert window.banner.message.text() == "Macro slot 3 was written and verified."
+    assert page._dirty is False
+    assert page.slot_state.text() == "2 events"
+    assert page.slot_table.item(2, 1).text() == "2"
+    assert "1:1:0" in page.slot_table.item(2, 3).text()
+
+    page.button_combo.setCurrentIndex(4)
+    page.loops_spin.setValue(2)
+    assert page.binding_status.text() == "Profile 1 \u00b7 button 5: button 5 function"
+    page.bind_button.click()
+    assert wait_until(
+        qapp,
+        lambda: (
+            not window._busy
+            and service.last_state is not None
+            and service.last_state.macros.maps[0].binding_at(5).slot == 3
+        ),
+    )
+    entry = PROFILE_ADDRESSES[0] + BUTTON_TABLE_OFFSET + 4 * 4
+    assert bytes(transport.memory[entry : entry + 4]) == bytes((0x91, 2, 2, 0))
+    assert window.banner.kind == "success"
+    assert "button 5 is now bound to macro slot 3" in window.banner.message.text()
+    assert page.binding_status.text() == "Profile 1 \u00b7 button 5: macro slot 3, loops 2"
+    assert page.slot_table.item(2, 2).text() == "p1:b5"
+
+    page.unbind_button.click()
+    assert wait_until(
+        qapp,
+        lambda: (
+            not window._busy
+            and service.last_state is not None
+            and service.last_state.macros.maps[0].binding_at(5).kind == "function"
+        ),
+    )
+    assert bytes(transport.memory[entry : entry + 4]) == DEFAULT_BUTTON_ENTRIES[4]
+    assert window.banner.kind == "success"
+
+
+def test_macros_page_validation_import_clear_apply_and_backup(
+    make_window, qapp: QApplication, tmp_path: Path
+) -> None:
+    window, service, _transport = make_window()
+    assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
+    page = window.macros_page
+
+    page.editor.setPlainText("1:2")
+    assert page.save_button.isEnabled() is True
+    page.save_button.click()
+    assert window.banner.kind == "error"
+    assert "line 1" in window.banner.message.text()
+    assert not window._busy
+
+    msmacro = tmp_path / "combo.MSMACRO"
+    msmacro.write_text(
+        "[Setting]\nMap_0=132\nDataL_0=40\nDataH_0=0\nMap_1=1\nDataL_1=1\nDataH_1=0\n",
+        encoding="utf-8",
+    )
+    page.import_msmacro(msmacro)
+    assert page.editor.toPlainText() == "132:40:0\n1:1:0"
+    assert page._dirty is True
+    assert window.banner.kind == "info"
+    assert "2 event(s)" in window.banner.message.text()
+
+    page.save_macro()
+    assert wait_until(
+        qapp,
+        lambda: (
+            not window._busy
+            and service.last_state is not None
+            and service.last_state.macros.slots[0].events == (MacroEvent(132, 40, 0), MacroEvent(1, 1, 0))
+        ),
+    )
+    assert window.banner.kind == "success"
+
+    page.clear_button.click()
+    assert wait_until(
+        qapp,
+        lambda: (
+            not window._busy
+            and service.last_state is not None
+            and service.last_state.macros.slots[0].is_empty
+            and not service.last_state.macros.slots[0].is_unprogrammed
+        ),
+    )
+    assert window.banner.message.text() == "Macro slot 1 was cleared."
+    assert page.slot_state.text() == "empty"
+
+    page.apply_button.click()
+    assert wait_until(
+        qapp,
+        lambda: not window._busy and window.banner.message.text().startswith("All maps, lighting and macros"),
+    )
+    assert window.banner.kind == "success"
+
+    page.backup_button.click()
+    assert wait_until(
+        qapp,
+        lambda: (
+            not window._busy
+            and window.banner.message.text().startswith("Saved button maps and macros to ")
+            and list(window._backup_dir.glob("macros_*.json"))
+        ),
+    )

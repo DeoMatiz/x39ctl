@@ -14,6 +14,19 @@ from .errors import (
     X39Error,
 )
 from .led import LedController, LedInfo
+from .macro import (
+    BUTTON_COUNT,
+    MACRO_SLOT_COUNT,
+    ButtonBinding,
+    ButtonMap,
+    MacroBinding,
+    MacroBlock,
+    MacroEvent,
+    load_msmacro,
+    macro_slot_address,
+    parse_msmacro,
+)
+from .macro_controller import MacroController, MacroInfo
 from .preset import PresetError, apply, load, save, snapshot
 from .protocol import (
     DPI_BLOCK_SIZE,
@@ -36,13 +49,17 @@ from .protocol import (
 from .transport import DeviceInfo, Transport, enumerate_devices
 
 __all__ = [
+    "BUTTON_COUNT",
     "DPI_BLOCK_SIZE",
     "DPI_STAGE_COUNT",
     "LED_RECORD_SIZE",
+    "MACRO_SLOT_COUNT",
     "MODES",
     "PROFILE_COUNT",
     "BackupError",
     "BackupStore",
+    "ButtonBinding",
+    "ButtonMap",
     "DeviceInfo",
     "DeviceNotFoundError",
     "DpiBlock",
@@ -53,6 +70,11 @@ __all__ = [
     "LedInfo",
     "LedMode",
     "LedState",
+    "MacroBinding",
+    "MacroBlock",
+    "MacroController",
+    "MacroEvent",
+    "MacroInfo",
     "Mouse",
     "PresetError",
     "ProtocolError",
@@ -67,7 +89,10 @@ __all__ = [
     "encoded_to_dpi",
     "enumerate_devices",
     "load",
+    "load_msmacro",
+    "macro_slot_address",
     "parse_led_record",
+    "parse_msmacro",
     "raw_to_dpi",
     "resolve_mode",
     "save",

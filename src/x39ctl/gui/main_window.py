@@ -24,6 +24,7 @@ from ..backup import default_backup_dir
 from .page_about import AboutPage
 from .page_dpi import DpiPage
 from .page_lighting import LightingPage
+from .page_macros import MacrosPage
 from .page_overview import OverviewPage
 from .page_presets import PresetsPage
 from .service import DeviceService, DeviceState
@@ -34,9 +35,13 @@ _NAV_ITEMS: tuple[tuple[str, str], ...] = (
     ("Overview", "Live snapshot of the mouse"),
     ("DPI stages", "Sensitivity stages"),
     ("Lighting", "RGB effects and colours"),
+    ("Macros && buttons", "Hardware macros and button bindings"),
     ("Presets && backups", "Snapshots and automatic backups"),
     ("Settings && about", "Device details and links"),
 )
+
+#: Page index of the presets page (reloaded when it is opened).
+_PRESETS_INDEX = 4
 
 _DRY_RUN_TEXT = (
     "Dry-run mode is on: x39ctl reads the mouse and simulates writes, but nothing is sent to the device."
@@ -103,12 +108,14 @@ class MainWindow(QMainWindow):
         self.overview = OverviewPage()
         self.dpi_page = DpiPage(service)
         self.lighting_page = LightingPage(service)
+        self.macros_page = MacrosPage(service)
         self.presets_page = PresetsPage(service, backup_dir=self._backup_dir)
         self.about_page = AboutPage(backup_dir=self._backup_dir)
         self._pages: list[QWidget] = [
             self.overview,
             self.dpi_page,
             self.lighting_page,
+            self.macros_page,
             self.presets_page,
             self.about_page,
         ]
@@ -148,7 +155,7 @@ class MainWindow(QMainWindow):
         service.busyChanged.connect(self._set_busy)
         service.busyLabel.connect(self._set_busy_label)
         service.errorRaised.connect(self._on_error)
-        for page in (self.dpi_page, self.lighting_page, self.presets_page):
+        for page in (self.dpi_page, self.lighting_page, self.macros_page, self.presets_page):
             page.message.connect(self._show_banner)
         self.overview.refreshRequested.connect(self.refresh)
         self.overview.backupRequested.connect(self.presets_page.backup_everything)
@@ -225,7 +232,7 @@ class MainWindow(QMainWindow):
         button = self._nav_buttons[index]
         if not button.isChecked():
             button.setChecked(True)
-        if index == 3:
+        if index == _PRESETS_INDEX:
             self.presets_page.reload()
 
     # -- banner ------------------------------------------------------------
@@ -254,6 +261,7 @@ class MainWindow(QMainWindow):
         self.overview.apply_state(state)
         self.dpi_page.apply_state(state)
         self.lighting_page.apply_state(state)
+        self.macros_page.apply_state(state)
         self.about_page.apply_state(state)
         if self.banner.kind == "error" and self.banner.isVisible():
             self.banner.dismiss()
@@ -275,7 +283,7 @@ class MainWindow(QMainWindow):
         self.progress.setVisible(busy)
         self.refresh_button.setEnabled(not busy)
         self.overview.set_busy(busy)
-        for page in (self.dpi_page, self.lighting_page, self.presets_page, self.about_page):
+        for page in (self.dpi_page, self.lighting_page, self.macros_page, self.presets_page, self.about_page):
             page.set_busy(busy)
         if busy:
             if not self._connected:

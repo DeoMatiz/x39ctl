@@ -23,7 +23,7 @@ Communication is through **feature reports** (`send_feature_report` /
 |---|---|---|
 | `0x02` | 16 bytes | short commands, commits, small reads/writes |
 | `0x03` | 64 bytes | block reads and the all-profile LED packet |
-| `0x04` | up to 1024 | profile button map and macros (not implemented yet) |
+| `0x04` | up to 1024 | profile button map and hardware macro slots |
 
 A packet starts with the report ID, followed by an opcode:
 
@@ -204,25 +204,128 @@ The firmware table also contains combinations that the vendor UI does not expose
 These are marked experimental because only the wire encoding is confirmed, not the visual
 result on every firmware revision.
 
+## Report `04`: button maps and hardware macros
+
+The 175-byte profile button map and the twenty 200-byte macro slots live in a separate
+address space accessed through feature report `0x04` (up to 1024 bytes). Only the first
+`len + 8` bytes matter.
+
+### Reading
+
+Request (send as an **8-byte** feature report; a longer request is ignored):
+
+```
+04 F2 <addr_lo> <addr_hi> <len_lo> <len_hi> 00 00
+```
+
+Response (read with buffer `0x100` for maps, `0x400` for macro slots; wait ~50 ms):
+
+```
+04 08 <addr_lo> <addr_hi> <len> 00 FA FA <payload...>
+```
+
+The echoed address must match the request; stale replies happen if `F5 00` was not sent
+recently. The payload starts at byte 8.
+
+### Writing
+
+```
+04 F3 <addr_lo> <addr_hi> <len_lo> <len_hi> 00 00 00 <payload...> [trailing 0x30]
+```
+
+The report size is **256 bytes** for a profile map (`len = 0xAF = 175`) and **1024 bytes**
+for a macro slot (`len = 0xC8 = 200`). Unused bytes are zero; macro slot writes carry
+`0x30` in the last byte of the 1024-byte report, map writes leave it zero.
+
+### Profile maps
+
+There are five maps, one per profile. They sit at the start of the "profile block" that is
+also read through report `03` at `0x40`, `0x100`, `0x1B0`, `0x260`, `0x310` (the DPI block
+is at `base + 2`, so map payload bytes `2..33` overlap it; always read-modify-write, never
+write a hardcoded map).
+
+Map address = `PROFILE_ADDRESSES[profile]`; the 175-byte payload starts with a 4-byte
+profile header (`05 00 01 00`, `05 00 04 00`, `05 00 02 00`, `05 00 03 00`, `05 00 04 00`
+for profiles 0..4), contains DPI-like records at payload `4..33`, `06 00` at payload `64`,
+and a table of 4-byte button entries starting at payload `66` (report offset `74`).
+
+Physical buttons 1..6 are the first six entries (`payload[66 + 4*i]`, `i = 0..5`):
+
+| Entry | Meaning |
+|---|---|
+| `81 00 00 00` | left click (button 1) |
+| `82 00 00 00` | right click (button 2) — see the safety note |
+| `83 00 00 00` | middle click (button 3) |
+| `99 81 03 0a` | DPI function (button 4) |
+| `8a 00 00 00` / `89 00 00 00` | extra buttons 5 / 6 |
+| `91 <slot> <loops> 00` | run macro `slot` (0-based, 0..19) `loops` times (1..255) |
+| other leading bytes (`0x90`, `0x8b`, `0x8c`, `0x8d`, …) | keyboard / media / DPI functions |
+| `91 <slot> <flags> <flags>` with `flags` = `0x40`/`0x80` / `0xFF` | repeat-flag variants; opaque, preserved verbatim |
+
+The factory entries for buttons 1..6 in profiles 1..4 are `81 00 00 00`, `82 00 00 00`,
+`83 00 00 00`, `99 81 03 0a`, `8a 00 00 00`, `89 00 00 00`. Unbinding restores the factory
+entry for that button rather than writing a disabled value.
+
+### Macro slots
+
+Twenty slots, numbered 0..19 in the protocol (1..20 in the API/CLI), at:
+
+```
+address(slot) = 0x0478 + 0xC8 * slot      (0x0478 .. 0x1350)
+```
+
+A slot holds a 200-byte payload of 3-byte event triples `(map, data_lo, data_hi)`:
+
+- `01 01 00` / `01 01 01` — left button down / up in captured tests (Map 1);
+- the vendor writes the marker `06 01 00` after every group of four triples and as the final
+  trailer; an empty (cleared) macro is `06 01 00` followed by zeros;
+- all-`0xFF` means "never programmed"; `x39ctl` treats it as an empty slot and writes
+  `06 01 00` + zeros to clear;
+- a payload is "raw" when it contains a Map-6 triple other than the trailer; in that mode
+  every triple round-trips byte-identically.
+
+Importing a vendor `.MSMACRO` file (`Map_i`, `DataL_i`, `DataH_i` keys; its `Count` field is
+unreliable) gives logical events without trailers; `x39ctl` serializes them into groups of
+four events with `06 01 00` separators. A macro whose only event is `(6, 1, 0)` is
+indistinguishable from an empty slot — raw bytes stay available for exact copies.
+
+### Apply sequence
+
+After changing maps or slots, the mouse only uses them after the vendor's Apply sequence:
+
+1. `02 F5 00` (enter configuration mode)
+2. system packet `03 F3 20 00 20 ...` — the device's own readback of the 64-byte system block
+3. LED packet `03 F3 46 04 32 ...` — all five profiles, built from the current LED records
+4. the five 256-byte profile maps, addresses `0x40 0x100 0x1B0 0x260 0x310`
+5. commits `02 F1 02 04`, `01`, `02`, `08`, `10`
+6. one 1024-byte report per **used** macro slot
+7. `02 F5 01` (leave configuration mode)
+
+`x39ctl` implements the whole flow, reading the current system block and LED records first
+so they are preserved. Slots 0..19 accept only the address range above; writing a stage/address
+out of range can freeze the mouse until it is re-plugged.
+
 ## Safety note
 
-The profile block at `0x40`/`0x100`/... also contains button assignments. Writing to the
-wrong address can disable a button until the correct value is restored. `x39ctl` only writes
-the DPI block (`+2`) and the LED records (`0x0449 + 8*profile`); it never writes the button
-area. During research, an early prototype wrote to `0x82` (left-button mapping) and broke the
-left button; the value `0x81` restored it. Keep a known-good preset.
+The profile block at `0x40`/`0x100`/... also contains button assignments and the DPI block
+shares bytes with the map payload. Writing the wrong address or a hardcoded `0x82` value can
+disable a button until the correct value is restored. `x39ctl` always reads a map back and
+modifies only the four bytes of the selected button entry, rejects `0x82` for button 1, and
+restores the factory entry on unbind. During research, an early prototype wrote `0x82` to the
+left-button entry and broke the left button; the value `0x81` restored it. Keep a known-good
+backup (`x39ctl macro backup`).
 
 ## Reference flow
 
-The vendor "apply" sequence is approximately:
+The vendor "apply" sequence is:
 
 1. `F5 00`
-2. system packet `03 F3 20 20 ...` (scroll/poll rate)
+2. system packet `03 F3 20 00 20 ...` (scroll/poll rate)
 3. LED packet `03 F3 46 04 32 ...`
 4. five profile button maps `04 F3 <base> AF ...` (256 bytes each)
 5. commits `04`, `01`, `02`, `08`, `10`
-6. macro upload (report `04`)
+6. macro upload (report `04`, one 1024-byte report per used slot)
 7. `F5 01`
 
-`x39ctl` implements the DPI/LED parts of this flow. Poll rate, buttons and macros are on the
-[roadmap](roadmap.md).
+`x39ctl` implements DPI, LED, button maps and macros; poll rate and the remaining system
+settings are on the [roadmap](roadmap.md).

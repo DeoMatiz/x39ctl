@@ -7,6 +7,7 @@ from pathlib import Path
 from .backup import BackupStore
 from .dpi import DpiController
 from .led import LedController
+from .macro_controller import MacroController
 from .transport import DeviceInfo, Transport, enumerate_devices
 
 
@@ -34,6 +35,7 @@ class Mouse:
         self.transport = transport or Transport(path=path, dry_run=dry_run, settle=settle)
         self.dpi = DpiController(self.transport, backups)
         self.led = LedController(self.transport, backups)
+        self.macros = MacroController(self.transport, backups)
 
     def open(self) -> Mouse:
         self.transport.open()

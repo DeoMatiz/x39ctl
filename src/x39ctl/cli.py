@@ -15,6 +15,8 @@ from .device import Mouse
 from .dpi import DpiInfo
 from .errors import X39Error
 from .led import LedInfo
+from .macro import MacroBlock, MacroEvent, load_msmacro, macro_slot_address
+from .macro_controller import MacroInfo
 from .preset import apply as apply_preset
 from .preset import load as load_preset
 from .preset import save as save_preset
@@ -73,6 +75,63 @@ def _led_line(state: LedState) -> str:
         f"profile {state.profile}: {mode}, colour={colour}, "
         f"brightness={state.brightness}/9, speed={state.speed}/9, raw={state.raw.hex(' ')}"
     )
+
+
+def _events_table(block: MacroBlock) -> str:
+    if block.is_unprogrammed:
+        return "unprogrammed (all 0xFF)"
+    if block.is_empty:
+        return "empty (no events)"
+    lines = ["  #  map  lo  hi  bytes      hint"]
+    for index, event in enumerate(block.events, 1):
+        hint = event.hint or ""
+        lines.append(
+            f"{index:>3}  {event.map:>3}  {event.data_lo:>2}  {event.data_hi:>2}  "
+            f"{event.hex:<9}  {hint}".rstrip()
+        )
+    return "\n".join(lines)
+
+
+def _macro_table(info: MacroInfo) -> str:
+    usage = info.slot_usage()
+    lines = [
+        f"Macro slots (active profile {info.active_profile}):",
+        "  slot  address  events  used by            events",
+    ]
+    for index, block in enumerate(info.slots, 1):
+        address = f"0x{macro_slot_address(index):04X}"
+        if block.is_unprogrammed:
+            state, summary = "-", "(unprogrammed)"
+        elif block.is_empty:
+            state, summary = "0", "(empty)"
+        else:
+            state = str(len(block.events))
+            summary = " ".join(event.describe() for event in block.events[:3])
+            if len(block.events) > 3:
+                summary += f" ... (+{len(block.events) - 3})"
+        used = ", ".join(f"p{profile}:b{button}" for profile, button in usage.get(index, ())) or "-"
+        lines.append(f"  {index:>4}  {address}  {state:>6}  {used:<17}  {summary}")
+    return "\n".join(lines)
+
+
+def _bindings_table(info: MacroInfo) -> str:
+    lines = ["Button bindings:", "  profile  button  entry        binding"]
+    for profile, button_map in enumerate(info.maps):
+        mark = "*" if profile == info.active_profile else " "
+        for binding in button_map.bindings:
+            lines.append(
+                f"  {mark}{profile:<6}  {binding.button:>6}  {binding.raw.hex(' ')}  {binding.label}"
+            )
+    return "\n".join(lines)
+
+
+def _macro_line(slot: int, block: MacroBlock) -> str:
+    label = (
+        "unprogrammed"
+        if block.is_unprogrammed
+        else ("empty" if block.is_empty else f"{len(block.events)} event(s)")
+    )
+    return f"macro slot {slot} (0x{macro_slot_address(slot):04X}): {label}"
 
 
 def _json(data: Any) -> None:
@@ -318,6 +377,155 @@ def _cmd_preset_show(args: argparse.Namespace) -> int:
     return 0
 
 
+# --------------------------------------------------------------------------- #
+# Macros and button bindings
+# --------------------------------------------------------------------------- #
+def _cmd_macro_list(args: argparse.Namespace) -> int:
+    with Mouse(dry_run=args.dry_run) as mouse:
+        info = mouse.macros.get_all()
+    if args.json:
+        _json(info.to_dict())
+        return 0
+    print(_macro_table(info))
+    print()
+    print(_bindings_table(info))
+    return 0
+
+
+def _cmd_macro_show(args: argparse.Namespace) -> int:
+    with Mouse(dry_run=args.dry_run) as mouse:
+        block = mouse.macros.get_slot(args.slot)
+    if args.json:
+        data = block.to_dict()
+        data.update({"slot": args.slot, "address": f"0x{macro_slot_address(args.slot):04X}"})
+        _json(data)
+        return 0
+    print(_macro_line(args.slot, block))
+    print(_events_table(block))
+    if args.raw:
+        print(f"raw: {block.raw.hex(' ')}")
+    return 0
+
+
+def _parse_events(args: argparse.Namespace) -> list[MacroEvent]:
+    if args.from_msmacro and args.events:
+        raise ValueError("give either event triples or --from-msmacro, not both")
+    if args.from_msmacro:
+        events = load_msmacro(Path(args.from_msmacro).expanduser())
+    else:
+        events = [MacroEvent.parse(token) for token in args.events]
+    if args.empty:
+        events = []
+    return events
+
+
+def _cmd_macro_set(args: argparse.Namespace) -> int:
+    events = _parse_events(args)
+    apply = args.apply and not args.bind
+    with Mouse(dry_run=args.dry_run) as mouse:
+        block = mouse.macros.set_slot(args.slot, events, apply=apply)
+        bound = None
+        if args.bind is not None:
+            bound = mouse.macros.bind(args.bind, args.slot, args.loops, profile=args.profile)
+    if args.json:
+        data = block.to_dict()
+        data.update({"slot": args.slot, "applied": apply or args.bind is not None})
+        if bound is not None:
+            data["binding"] = bound.binding_at(args.bind).to_dict()
+        _json(data)
+        return 0
+    print(_macro_line(args.slot, block))
+    print(_events_table(block))
+    if bound is not None:
+        print(
+            f"button {args.bind}: {bound.binding_at(args.bind).label}"
+            + (" (dry run)" if args.dry_run else " (verified)")
+        )
+    else:
+        print("(dry run)" if args.dry_run else ("(applied)" if apply else "(written)"))
+    return 0
+
+
+def _cmd_macro_clear(args: argparse.Namespace) -> int:
+    with Mouse(dry_run=args.dry_run) as mouse:
+        block = mouse.macros.clear_slot(args.slot, apply=args.apply)
+    if args.json:
+        _json(block.to_dict())
+        return 0
+    print(f"cleared {_macro_line(args.slot, block)}")
+    print("(dry run)" if args.dry_run else "(verified)")
+    return 0
+
+
+def _cmd_macro_bind(args: argparse.Namespace) -> int:
+    with Mouse(dry_run=args.dry_run) as mouse:
+        button_map = mouse.macros.bind(
+            args.button,
+            args.slot,
+            args.loops,
+            profile=args.profile,
+            apply=args.apply,
+        )
+        profile = mouse.active_profile if args.profile is None else args.profile
+        bound = button_map.binding_at(args.button)
+        if args.json:
+            _json({"profile": profile, "apply": args.apply, "binding": bound.to_dict()})
+            return 0
+    print(
+        f"profile {profile} button {args.button}: {bound.label} "
+        + ("(dry run)" if args.dry_run else ("(verified)" if args.apply else "(written without apply)"))
+    )
+    return 0
+
+
+def _cmd_macro_unbind(args: argparse.Namespace) -> int:
+    with Mouse(dry_run=args.dry_run) as mouse:
+        button_map = mouse.macros.unbind(
+            args.button,
+            profile=args.profile,
+            apply=args.apply,
+        )
+        profile = mouse.active_profile if args.profile is None else args.profile
+        bound = button_map.binding_at(args.button)
+        if args.json:
+            _json({"profile": profile, "apply": args.apply, "binding": bound.to_dict()})
+            return 0
+    print(
+        f"profile {profile} button {args.button}: {bound.label} "
+        + ("(dry run)" if args.dry_run else ("(verified)" if args.apply else "(written without apply)"))
+    )
+    return 0
+
+
+def _cmd_macro_apply(args: argparse.Namespace) -> int:
+    with Mouse(dry_run=args.dry_run) as mouse:
+        info = mouse.macros.apply()
+    if args.json:
+        _json(info.to_dict())
+        return 0
+    print(_macro_table(info))
+    print("(dry run)" if args.dry_run else "(applied and verified)")
+    return 0
+
+
+def _cmd_macro_backup(args: argparse.Namespace) -> int:
+    with Mouse(dry_run=args.dry_run) as mouse:
+        path = mouse.macros.backup()
+    print(f"saved button maps and macro slots to {path}")
+    return 0
+
+
+def _cmd_macro_restore(args: argparse.Namespace) -> int:
+    with Mouse(dry_run=args.dry_run) as mouse:
+        info = mouse.macros.restore(Path(args.file).expanduser(), apply=args.apply)
+    if args.json:
+        _json(info.to_dict())
+        return 0
+    print(_macro_table(info))
+    print("(dry run)" if args.dry_run else "(restored and verified)")
+    return 0
+
+
 def _cmd_gui(args: argparse.Namespace) -> int:
     try:
         from .gui import main as gui_main
@@ -496,6 +704,100 @@ def build_parser() -> argparse.ArgumentParser:
     p = preset_sub.add_parser("show", help="validate and print a preset")
     p.add_argument("file")
     p.set_defaults(func=_cmd_preset_show)
+
+    # -- macro ------------------------------------------------------------
+    macro = sub.add_parser("macro", help="hardware macros and button bindings")
+    macro_sub = macro.add_subparsers(dest="macro_command", required=True, metavar="ACTION")
+
+    p = macro_sub.add_parser("list", help="show all macro slots and button bindings")
+    _add_json(p)
+    p.set_defaults(func=_cmd_macro_list)
+
+    p = macro_sub.add_parser("show", help="show the events stored in one macro slot")
+    p.add_argument("slot", type=int, help="macro slot 1..20")
+    p.add_argument("--raw", action="store_true", help="also print the raw 200-byte payload")
+    _add_json(p)
+    p.set_defaults(func=_cmd_macro_show)
+
+    p = macro_sub.add_parser(
+        "set",
+        help="program a macro slot with MAP:LO:HI event triples (or an MSMACRO file)",
+    )
+    p.add_argument("slot", type=int, help="macro slot 1..20")
+    p.add_argument(
+        "events",
+        nargs="*",
+        metavar="MAP:LO:HI",
+        help="3-byte event triple in decimal or 0x hex, e.g. 1:1:0 or 132:40:0",
+    )
+    p.add_argument("--from-msmacro", metavar="FILE", help="import events from a vendor .MSMACRO file")
+    p.add_argument("--empty", action="store_true", help="store an empty macro (clears the events)")
+    p.add_argument("--bind", type=int, metavar="BUTTON", help="also bind physical button 1..6 to this slot")
+    p.add_argument("--loops", type=int, default=1, help="repeat count for --bind (1..255)")
+    p.add_argument(
+        "--apply",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="send the full Apply sequence so the mouse uses the macro (default: yes)",
+    )
+    _add_profile(p)
+    _add_json(p)
+    p.set_defaults(func=_cmd_macro_set)
+
+    p = macro_sub.add_parser("clear", help="clear a macro slot")
+    p.add_argument("slot", type=int, help="macro slot 1..20")
+    p.add_argument(
+        "--apply",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="send the full Apply sequence (default: yes)",
+    )
+    _add_json(p)
+    p.set_defaults(func=_cmd_macro_clear)
+
+    p = macro_sub.add_parser("bind", help="bind a physical button to a macro slot and apply")
+    p.add_argument("button", type=int, help="physical button 1..6 (1 = left click, 2 = right, 3 = middle)")
+    p.add_argument("slot", type=int, help="macro slot 1..20")
+    p.add_argument("--loops", type=int, default=1, help="how many times to repeat the macro (1..255)")
+    p.add_argument(
+        "--apply",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="send the full Apply sequence (default: yes)",
+    )
+    _add_profile(p)
+    _add_json(p)
+    p.set_defaults(func=_cmd_macro_bind)
+
+    p = macro_sub.add_parser("unbind", help="restore the factory function of a button and apply")
+    p.add_argument("button", type=int, help="physical button 1..6")
+    p.add_argument(
+        "--apply",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="send the full Apply sequence (default: yes)",
+    )
+    _add_profile(p)
+    _add_json(p)
+    p.set_defaults(func=_cmd_macro_unbind)
+
+    p = macro_sub.add_parser("apply", help="re-send maps, lighting and macros like the vendor Apply button")
+    _add_json(p)
+    p.set_defaults(func=_cmd_macro_apply)
+
+    p = macro_sub.add_parser("backup", help="save all button maps and macro slots to a JSON backup")
+    p.set_defaults(func=_cmd_macro_backup)
+
+    p = macro_sub.add_parser("restore", help="restore button maps and macro slots from a backup")
+    p.add_argument("file")
+    p.add_argument(
+        "--apply",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="send the full Apply sequence (default: yes)",
+    )
+    _add_json(p)
+    p.set_defaults(func=_cmd_macro_restore)
 
     # -- gui --------------------------------------------------------------
     p_gui = sub.add_parser("gui", help="launch the PySide6 graphical interface (needs the 'gui' extra)")

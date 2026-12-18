@@ -37,8 +37,10 @@ over HID — no vendor software, no bundled binaries, no Windows-only lock-in.
 | Automatic timestamped backups before writes | ✅ stable |
 | Dry-run mode and read-back verification | ✅ stable |
 | Software colour cycle / palette | ✅ extra |
-| Desktop GUI (PySide6): overview, DPI, lighting, presets & backups | ✅ stable |
-| Poll rate, button remapping, macros | 🗺️ planned |
+| Hardware macros: 20 raw-event slots, `.MSMACRO` import | ✅ stable |
+| Button bindings: any of 6 buttons → macro slot, loops, restore | ✅ stable |
+| Desktop GUI (PySide6): overview, DPI, lighting, macros, presets & backups | ✅ stable |
+| Poll rate and the remaining system settings | 🗺️ planned |
 | System tray, packaged installers | 🗺️ planned |
 
 Supported hardware: **Redragon X-39 PRO / E-YOOSO X-39 PRO** (VID `0x36B7`, PID `0xFD13`).
@@ -87,10 +89,19 @@ x39ctl led palette red green blue yellow magenta
 
 x39ctl preset save my-mouse.json
 x39ctl preset apply my-mouse.json
+
+x39ctl macro list                          # slots and current button bindings
+x39ctl macro set 3 1:1:0 1:1:1             # program slot 3 with two raw events
+x39ctl macro bind 5 3 --loops 2            # button 5 runs slot 3 twice, applies
+x39ctl macro set 4 --from-msmacro combo.MSMACRO --bind 6
+x39ctl macro unbind 5                      # restore button 5 factory function
+x39ctl macro apply                         # re-send maps, lighting and macros
+x39ctl macro backup                        # JSON with all maps and slots
 ```
 
 `x39ctl --dry-run <command>` reads the device but only logs writes. `--json` is available
-on `info`, `dpi list/get`, `led list/get` and `preset show` for scripting.
+on `info`, `dpi list/get`, `led list/get`, `preset show` and every `macro` subcommand for
+scripting.
 
 Sample output:
 
@@ -136,6 +147,7 @@ x39ctl --dry-run gui    # inspect the mouse without writing anything
 | **Overview** | Live snapshot: active profile, current DPI, lighting summary, a DPI chart and a table of all five profiles. One-click full backup. |
 | **DPI stages** | Edit X/Y DPI and link flags for all five stages, choose the active stage, and apply only what changed. |
 | **Lighting** | Per-profile effect picker (including experimental effects), colour field with palette, brightness/speed sliders and an animated preview. |
+| **Macros & buttons** | Edit the 20 hardware macro slots as raw `MAP:LO:HI` events, import vendor `.MSMACRO` files, bind any of the six buttons to a slot with a repeat count, restore factory functions, apply and back up. |
 | **Presets & backups** | Save presets, browse automatic backups, restore a DPI block, a lighting record or a full preset. |
 | **Settings & about** | Device details, dry-run switch, backup folder, version and useful links. |
 
@@ -183,7 +195,13 @@ small register file, then committed:
 
 - DPI block: 32 bytes at `profile_address + 2`, five 6-byte records.
 - LED record: 7 bytes at `0x0449 + 8*profile`, `[R][G][B][C1][level][C2][speed]`.
+- Button map: 175-byte payload per profile via report `04`; each button is a 4-byte entry.
+- Macro slots: 20 × 200 bytes at `0x0478 + 0xC8*slot`, 3-byte event triples.
 - Raw DPI codes use 50 DPI steps up to 16000, then 100 DPI steps (high-bit encoding).
+
+Maps and macros are read back and modified byte-for-byte, then sent with the vendor Apply
+sequence (`F5 00`, system + lighting packets, five maps, five commits, used macro slots,
+`F5 01`).
 
 The verified protocol notes, register tables and effect codes are in
 [docs/protocol.md](docs/protocol.md); the Python API is described in [docs/api.md](docs/api.md).
@@ -195,6 +213,8 @@ The research was done against `RDCfg.exe` statically and confirmed on real hardw
 - Backups are written before every configuration change.
 - Writes are read back and compared; mismatches raise `VerificationError`.
 - `--dry-run` never sends configuration writes.
+- Button maps are read-modify-write and only the selected 4-byte entry changes; binding the
+  left button is refused for the known-bad `0x82` value.
 - Experimental effects are labelled as such — they come from the firmware's effect table but
   are not exposed by the vendor UI.
 - Do not run the vendor tool and `x39ctl` at the same time.

@@ -12,7 +12,7 @@ on Windows, Linux and macOS.
 - [x] CLI and Python API.
 - [x] Unit tests, CI, documentation.
 
-## 0.2 — current: desktop GUI + active-stage fix
+## 0.2 — done: desktop GUI + active-stage fix
 
 - [x] PySide6 desktop app with Overview, DPI stages, Lighting, Presets & backups and
       Settings & about pages.
@@ -22,7 +22,23 @@ on Windows, Linux and macOS.
 - [ ] System tray, profile switching from the tray, packaged installers (PyInstaller).
 - [ ] GUI polish: keyboard shortcuts, window state persistence.
 
-## 0.3 — system settings
+## 0.3 — current: hardware macros and button bindings
+
+- [x] Decode report `04`: 175-byte profile button maps and 20 × 200-byte macro slots
+      (`0x0478 + 0xC8*slot`).
+- [x] Raw 3-byte `MAP:LO:HI` event editor model with vendor `06 01 00` framing, 4-event
+      groups and raw-mode byte-exact round-trip.
+- [x] Vendor `.MSMACRO` import; JSON backup/restore of all maps and slots.
+- [x] Bind any physical button to a macro slot with a repeat count; unbind restores the
+      factory entry; left-button `0x82` guard.
+- [x] Rebuild the full vendor Apply sequence (system/LED readback, five maps, commits,
+      used macro slots) with read-back verification.
+- [x] `x39ctl macro` CLI, `mouse.macros` Python API and the GUI **Macros & buttons** page.
+- [ ] Named logical events (keyboard keys, delays, combos) — wire codes still being mapped;
+      raw triples and `.MSMACRO` import work today.
+- [ ] Non-macro button remapping (keyboard/media keys, DPI +/-, sniper, fire key, off).
+
+## 0.4 — system settings
 
 - [ ] Poll rate (125/250/500/1000 Hz), read and write.
 - [ ] Scroll speed, scroll-is-page, double-click speed, pointer acceleration.
@@ -32,19 +48,11 @@ on Windows, Linux and macOS.
 The poll-rate packets are already documented in the research notes:
 `02 F3 32 00 06 ...`, `02 F3 38 00 04 ...`, commit `0x08`.
 
-## 0.4 — buttons
+## 0.5 — presets v2 and polish
 
-- [ ] Read the 256-byte button map (`04 F2`/`04 F3`).
-- [ ] Decode the 57-entry function table.
-- [ ] Remap buttons to keyboard keys, media/browser keys, DPI +/-, LED mode, sniper, fire key,
-      or "off".
-- [ ] Restore and validate button maps.
-
-## 0.5 — macros
-
-- [ ] Decode the macro upload format (report `04`, addresses `0x478 + 0xC8*index`).
-- [ ] Macro editor model: key events, delays, repeats, combos.
-- [ ] Upload/download macros and bind them to buttons.
+- [ ] Include button maps and macro slots in presets (schema 2).
+- [ ] Poll rate, system and button settings in presets.
+- [ ] Finalize logical macro events once key/delay encodings are confirmed.
 
 ## Beyond
 

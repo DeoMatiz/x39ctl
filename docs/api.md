@@ -75,6 +75,44 @@ with Mouse() as mouse:
 Modes: `breathing`, `rainbow`, `static`, `flash`, `off`, `mode3`, `mode4`, `mode5`,
 `mode8`, `static_dim`, or indices `0..8`.
 
+## Macros and buttons
+
+```python
+from x39ctl import MacroEvent, load_msmacro
+
+with Mouse() as mouse:
+    macros = mouse.macros
+
+    info = macros.get_all()          # active profile, 5 maps, 20 slots
+    print(info.button_map(1).binding_at(5).label)
+
+    events = [MacroEvent(1, 1, 0), MacroEvent(1, 1, 1)]   # map, data_lo, data_hi
+    macros.set_slot(3, events)        # writes slot 3 and verifies the read-back
+    macros.clear_slot(3)
+    macros.bind(5, 3, loops=2)        # profile button 5 runs slot 3 twice, then applies
+    macros.unbind(5)                  # restore the factory function of button 5
+
+    macros.apply()                    # re-send the vendor Apply sequence
+    path = macros.backup()            # JSON with all maps and slots
+    macros.restore(path)
+
+    imported = load_msmacro("combo.MSMACRO")   # vendor .MSMACRO file -> events
+```
+
+Slots are `1..20`, buttons `1..6` (1 = left click, 2 = right, 3 = middle). Events are raw
+3-byte triples `(map, data_lo, data_hi)`; the wire encoding of logical key names is not
+confirmed, so the raw triples and the vendor `.MSMACRO` importer are the stable interfaces.
+A slot read as all-`0xFF` was never programmed and is reported as empty.
+
+`bind()` and `unbind()` send the full Apply sequence by default (`apply=True`) so the new
+binding is active immediately; pass `apply=False` to write only the map. `set_slot()` and
+`clear_slot()` write only the slot unless `apply=True` is passed. Every write is backed up
+first (`backup=False` to skip) and verified by reading it back (`verify=False` to skip);
+mismatches raise `VerificationError`.
+
+`MacroInfo` exposes `active_profile`, `maps` (five `ButtonMap` objects), `slots` (twenty
+`MacroBlock` objects), `button_map(profile)`, `slot(slot)`, `slot_usage()` and `to_dict()`.
+
 ## Presets
 
 ```python

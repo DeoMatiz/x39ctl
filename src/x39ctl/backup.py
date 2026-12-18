@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -57,6 +58,23 @@ class BackupStore:
         path.write_text(json.dumps(preset, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         return path
 
+    def save_macros(
+        self,
+        *,
+        maps: Mapping[int, bytes] | None = None,
+        slots: Mapping[int, bytes] | None = None,
+    ) -> Path:
+        """Save profile button maps (175 bytes) and macro slots (200 bytes) as JSON."""
+        path = self._target("macros", ".json")
+        payload = {
+            "kind": "macros",
+            "saved_at": datetime.now().isoformat(timespec="seconds"),
+            "maps": {str(profile): bytes(raw).hex() for profile, raw in (maps or {}).items()},
+            "slots": {str(slot): bytes(raw).hex() for slot, raw in (slots or {}).items()},
+        }
+        path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        return path
+
 
 def load_json(path: Path | str) -> dict[str, Any]:
     """Load a JSON object, raising :class:`BackupError` on failure."""
@@ -82,3 +100,22 @@ def load_led_records(path: Path | str) -> dict[int, bytes]:
         except (TypeError, ValueError) as exc:
             raise BackupError(f"{path}: invalid record for profile {key}") from exc
     return records
+
+
+def _load_hex_map(path: Path | str, data: dict[str, Any], key: str) -> dict[int, bytes]:
+    raw = data.get(key, {})
+    if not isinstance(raw, dict):
+        raise BackupError(f"{path}: '{key}' must be an object")
+    result: dict[int, bytes] = {}
+    for index, value in raw.items():
+        try:
+            result[int(index)] = bytes.fromhex(str(value))
+        except (TypeError, ValueError) as exc:
+            raise BackupError(f"{path}: invalid {key} entry {index!r}") from exc
+    return result
+
+
+def load_macros_backup(path: Path | str) -> tuple[dict[int, bytes], dict[int, bytes]]:
+    """Load ``(maps, slots)`` raw payloads from a macro backup file."""
+    data = load_json(path)
+    return _load_hex_map(path, data, "maps"), _load_hex_map(path, data, "slots")
