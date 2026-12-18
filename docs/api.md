@@ -83,20 +83,20 @@ from x39ctl import MacroEvent, load_msmacro
 with Mouse() as mouse:
     macros = mouse.macros
 
-    info = macros.get_all()          # active profile, 5 maps, 20 slots
+    info = macros.get_all()  # active profile, 5 maps, 20 slots
     print(info.button_map(1).binding_at(5).label)
 
-    events = [MacroEvent(1, 1, 0), MacroEvent(1, 1, 1)]   # map, data_lo, data_hi
-    macros.set_slot(3, events)        # writes slot 3 and verifies the read-back
+    events = [MacroEvent(1, 1, 0), MacroEvent(1, 1, 1)]  # map, data_lo, data_hi
+    macros.set_slot(3, events)  # writes slot 3 and verifies the read-back
     macros.clear_slot(3)
-    macros.bind(5, 3, loops=2)        # profile button 5 runs slot 3 twice, then applies
-    macros.unbind(5)                  # restore the factory function of button 5
+    macros.bind(5, 3, loops=2)  # profile button 5 runs slot 3 twice, then applies
+    macros.unbind(5)  # restore the factory function of button 5
 
-    macros.apply()                    # re-send the vendor Apply sequence
-    path = macros.backup()            # JSON with all maps and slots
+    macros.apply()  # re-send the vendor Apply sequence
+    path = macros.backup()  # JSON with all maps and slots
     macros.restore(path)
 
-    imported = load_msmacro("combo.MSMACRO")   # vendor .MSMACRO file -> events
+    imported = load_msmacro("combo.MSMACRO")  # vendor .MSMACRO file -> events
 ```
 
 Slots are `1..20`, buttons `1..6` (1 = left click, 2 = right, 3 = middle). Events are raw
