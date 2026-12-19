@@ -49,6 +49,28 @@ def read_state(mouse: Mouse) -> DeviceState:
     )
 
 
+def read_live_state(mouse: Mouse, previous: DeviceState | None) -> DeviceState:
+    """Read the fast-changing part of the device for background polling.
+
+    DPI and lighting are re-read because the mouse can change its active
+    profile or DPI stage on its own (for example with the onboard buttons).
+    Macros and the device descriptor only change through x39ctl, which
+    publishes a complete state after every write, so the last known values
+    are reused. Without a previous state the full :func:`read_state` is used.
+    """
+    if previous is None:
+        return read_state(mouse)
+    led = mouse.led.get_all()
+    dpi = mouse.dpi.get_all(profile=led.active_profile)
+    return DeviceState(
+        info=previous.info,
+        active_profile=led.active_profile,
+        dpi=dpi,
+        led=led,
+        macros=previous.macros,
+    )
+
+
 def friendly_error(exc: BaseException) -> str:
     """Turn an exception into a useful message for the banner."""
     text = str(exc).strip() or exc.__class__.__name__
@@ -99,6 +121,7 @@ class DeviceService(QObject):
     """A small serial task queue around :class:`x39ctl.Mouse`."""
 
     stateChanged = Signal(object)
+    liveStateChanged = Signal(object)
     connectionChanged = Signal(bool)
     busyChanged = Signal(bool)
     busyLabel = Signal(str)
@@ -121,8 +144,11 @@ class DeviceService(QObject):
         self._signals.failed.connect(self._on_failure)
         self._pending: dict[int, Callable[[Any], None]] = {}
         self._critical: dict[int, bool] = {}
+        self._silent: dict[int, bool] = {}
         self._next_id = 0
         self._active = 0
+        self._tasks = 0
+        self._online = False
         self._shutdown = False
         self._mouse: Mouse | None = None
         self.last_state: DeviceState | None = None
@@ -131,11 +157,46 @@ class DeviceService(QObject):
     # -- public API --------------------------------------------------------
     @property
     def is_busy(self) -> bool:
+        """True while a visible (non-silent) task is running."""
         return self._active > 0
+
+    @property
+    def has_pending(self) -> bool:
+        """True while any task, including a silent poll, is running or queued."""
+        return self._tasks > 0
 
     def refresh(self) -> None:
         """Read the current device state in the background."""
         self.run(read_state, self._deliver_state, label="Reading mouse…", critical=True)
+
+    def poll(self) -> bool:
+        """Start a silent background poll if nothing else is in flight.
+
+        Unlike :meth:`refresh` this does not raise ``busyChanged`` or show a
+        status-bar label, so the interface does not flicker every interval.
+        The result is emitted through :attr:`liveStateChanged` only when the
+        device state actually differs from the last known one. Returns
+        ``True`` when a poll task was started.
+        """
+        if self._shutdown or self._tasks > 0:
+            return False
+        previous = self.last_state if self._online else None
+
+        def done(result: object) -> None:
+            if not isinstance(result, DeviceState):
+                return
+            if previous is not None and result == self.last_state:
+                return
+            self.last_state = result
+            self.liveStateChanged.emit(result)
+
+        self.run(
+            lambda mouse: read_live_state(mouse, previous),
+            done,
+            critical=True,
+            silent=True,
+        )
+        return True
 
     def run(
         self,
@@ -144,19 +205,27 @@ class DeviceService(QObject):
         *,
         label: str = "",
         critical: bool = False,
+        silent: bool = False,
     ) -> None:
-        """Run *fn* with the open mouse and call *done* on the GUI thread."""
+        """Run *fn* with the open mouse and call *done* on the GUI thread.
+
+        Silent tasks are serialised like any other task but do not toggle the
+        busy state, the progress indicator or the status-bar label.
+        """
         if self._shutdown:
             raise RuntimeError("device service is shutting down")
         self._next_id += 1
         task_id = self._next_id
         self._pending[task_id] = done
         self._critical[task_id] = critical
-        self._active += 1
-        if self._active == 1:
-            self.busyChanged.emit(True)
-        if label:
-            self.busyLabel.emit(label)
+        self._silent[task_id] = silent
+        self._tasks += 1
+        if not silent:
+            self._active += 1
+            if self._active == 1:
+                self.busyChanged.emit(True)
+            if label:
+                self.busyLabel.emit(label)
         self._pool.start(_Task(task_id, lambda: self._call(fn), self._signals))
 
     def run_detached(
@@ -173,6 +242,8 @@ class DeviceService(QObject):
         task_id = self._next_id
         self._pending[task_id] = done
         self._critical[task_id] = False
+        self._silent[task_id] = False
+        self._tasks += 1
         self._active += 1
         if self._active == 1:
             self.busyChanged.emit(True)
@@ -200,6 +271,7 @@ class DeviceService(QObject):
         self.last_state = None
 
         def switched(_result: object) -> None:
+            self._online = False
             self.connectionChanged.emit(False)
             self.refresh()
 
@@ -237,29 +309,41 @@ class DeviceService(QObject):
     def _on_success(self, task_id: int, result: object) -> None:
         done = self._pending.pop(task_id, None)
         critical = self._critical.pop(task_id, False)
+        silent = self._silent.pop(task_id, False)
         try:
             if done is not None:
                 done(result)
-            if critical:
+            if critical and not self._online:
+                self._online = True
                 self.connectionChanged.emit(True)
         finally:
-            self._finish()
+            self._finish(silent)
 
     @Slot(int, object)
     def _on_failure(self, task_id: int, exc: object) -> None:
         self._pending.pop(task_id, None)
         critical = self._critical.pop(task_id, False)
+        silent = self._silent.pop(task_id, False)
+        was_online = self._online
         try:
             if isinstance(exc, (DeviceNotFoundError, OSError)) or critical:
                 self._disconnect()
-                self.connectionChanged.emit(False)
-            self.errorRaised.emit(
-                friendly_error(exc if isinstance(exc, BaseException) else Exception(str(exc)))
-            )
+                if was_online or not silent:
+                    self._online = False
+                    self.connectionChanged.emit(False)
+            # A silent poll that keeps failing while already offline stays quiet
+            # instead of showing the same error banner on every interval.
+            if not silent or was_online:
+                self.errorRaised.emit(
+                    friendly_error(exc if isinstance(exc, BaseException) else Exception(str(exc)))
+                )
         finally:
-            self._finish()
+            self._finish(silent)
 
-    def _finish(self) -> None:
+    def _finish(self, silent: bool = False) -> None:
+        self._tasks = max(0, self._tasks - 1)
+        if silent:
+            return
         self._active = max(0, self._active - 1)
         if self._active == 0:
             self.busyChanged.emit(False)

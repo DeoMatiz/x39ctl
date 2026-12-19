@@ -235,6 +235,32 @@ class LightingPage(QWidget):
             chip.setEnabled(not self._busy)
         self._load_profile(self._profile)
 
+    def apply_live_state(self, state: DeviceState) -> None:
+        """Merge a background poll without discarding unsaved drafts."""
+        self._connected = True
+        old_device = self._device_draft(self._profile) if self._state is not None else None
+        self._state = state
+        active = state.active_profile
+        self.active_hint.setText(f"Active onboard profile: {active + 1}")
+        for index, chip in enumerate(self._chips):
+            led_state = state.led.states[index]
+            chip.set_info(led_state.color, effect_name(led_state), active=index == active)
+            chip.setEnabled(not self._busy)
+        self._chips[self._profile].setChecked(True)
+        draft = self._draft()
+        if draft is not None and not self._draft_dirty():
+            self._drafts.pop(self._profile, None)
+        new_device = self._device_draft(self._profile)
+        if (
+            self._draft() is None
+            and new_device != old_device
+            and (old_device is None or not self.color_edit.hasFocus())
+        ):
+            self._load_profile(self._profile)
+        else:
+            self._update_preview()
+            self._update_buttons()
+
     def set_connected(self, connected: bool) -> None:
         self._connected = connected
         if not connected:
@@ -459,6 +485,7 @@ class LightingPage(QWidget):
     def _show_empty(self) -> None:
         self._state = None
         self._mode_key = None
+        self._drafts.clear()
         self.active_hint.setText("No device")
         for chip in self._chips:
             chip.set_info((100, 110, 130), "unavailable", active=False)
@@ -467,7 +494,7 @@ class LightingPage(QWidget):
             button.setChecked(False)
             button.setEnabled(False)
         self._set_editor_enabled(False)
-        self.effect_description.setText("Connect the mouse and press Refresh to read its lighting.")
+        self.effect_description.setText("Connect the mouse to read its lighting.")
         self.effect_tag.hide()
         self.preview_mouse.set_lighting((0, 0, 0), None, 0, 0, enabled=False)
         self.preview_mouse.set_profile(self._profile + 1)

@@ -68,6 +68,7 @@ class MainWindow(QMainWindow):
         backup_dir: Path | None = None,
         dry_run: bool = False,
         auto_refresh: bool = True,
+        poll_interval_ms: int = 1500,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -76,6 +77,7 @@ class MainWindow(QMainWindow):
         self._connected = False
         self._busy = False
         self._dry_run = dry_run
+        self._poll_interval_ms = poll_interval_ms
 
         self.setWindowTitle("x39ctl - X-39 PRO Control")
         self.resize(1180, 800)
@@ -159,8 +161,14 @@ class MainWindow(QMainWindow):
         )
         content_layout.addWidget(status_bar)
 
+        # -- background polling -------------------------------------------
+        self._poll_timer = QTimer(self)
+        self._poll_timer.setInterval(poll_interval_ms if poll_interval_ms > 0 else 1500)
+        self._poll_timer.timeout.connect(self._on_poll_timer)
+
         # -- wiring --------------------------------------------------------
         service.stateChanged.connect(self._apply_state)
+        service.liveStateChanged.connect(self._apply_live_state)
         service.connectionChanged.connect(self._set_connected)
         service.busyChanged.connect(self._set_busy)
         service.busyLabel.connect(self._set_busy_label)
@@ -182,6 +190,8 @@ class MainWindow(QMainWindow):
             self._show_banner("warning", _DRY_RUN_TEXT)
         if auto_refresh:
             QTimer.singleShot(0, self.refresh)
+        if poll_interval_ms > 0:
+            self._poll_timer.start()
 
     # -- construction ------------------------------------------------------
     def _build_sidebar(self) -> QFrame:
@@ -290,6 +300,18 @@ class MainWindow(QMainWindow):
         if self.banner.kind == "error" and self.banner.isVisible():
             self.banner.dismiss()
 
+    def _apply_live_state(self, state: object) -> None:
+        """Merge a background poll without discarding unsaved edits."""
+        if not isinstance(state, DeviceState):
+            return
+        self.overview.apply_state(state)
+        self.dpi_page.apply_live_state(state)
+        self.lighting_page.apply_live_state(state)
+        self.macros_page.apply_state(state)
+        self.about_page.apply_state(state)
+        if self.banner.kind == "error" and self.banner.isVisible():
+            self.banner.dismiss()
+
     def _set_connected(self, connected: bool) -> None:
         self._connected = connected
         if connected:
@@ -332,6 +354,17 @@ class MainWindow(QMainWindow):
             return
         self.service.refresh()
 
+    def _on_poll_timer(self) -> None:
+        if not self.isVisible() or self.isMinimized():
+            return
+        self._poll()
+
+    def _poll(self) -> None:
+        """Refresh device data in the background when the UI is idle."""
+        if self._busy or self.service.has_pending:
+            return
+        self.service.poll()
+
     def _set_dry_run(self, enabled: bool) -> None:
         self._dry_run = enabled
         self.service.set_dry_run(enabled)
@@ -342,6 +375,7 @@ class MainWindow(QMainWindow):
 
     # -- Qt events ---------------------------------------------------------
     def closeEvent(self, event: QCloseEvent) -> None:
+        self._poll_timer.stop()
         self._banner_timer.stop()
         self.service.shutdown()
         super().closeEvent(event)

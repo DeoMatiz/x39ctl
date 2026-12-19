@@ -16,6 +16,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   changes and Save macro; `ToggleSwitch` for the dry-run option.
 - Reduced-motion switch for GUI animations (`X39CTL_REDUCED_MOTION=1` or the Qt app property
   `reducedMotion`).
+- Real-time background polling in the GUI (every 1.5 s while the window is visible and idle):
+  external changes to the active profile, DPI stage or lighting appear automatically. Polls
+  are silent (no busy indicator), never overlap other tasks, keep unsaved DPI and lighting
+  edits, and reconnect on their own when the mouse is plugged back in.
 
 ### Changed
 
@@ -24,6 +28,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with glyph icons, segmented effect picker, thicker gradient sliders and rounded cards.
 - Overview, DPI, Lighting, Macros and About layouts rearranged so primary actions sit in the
   page header and summaries sit next to the controls they describe.
+- Removed the **Reload** button from the DPI page header; background polling keeps the page
+  in sync with the mouse.
 - Refreshed `docs/assets/gui-overview.png` and `docs/assets/gui-lighting.png`.
 
 ## [0.3.1] - 2026-12-19

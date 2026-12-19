@@ -74,6 +74,7 @@ def make_window(qapp: QApplication, tmp_path: Path):
         auto_refresh: bool = True,
         dry_run: bool = False,
         service_factory: ServiceFactory | None = None,
+        poll_interval_ms: int = 0,
     ) -> tuple[MainWindow, DeviceService, FakeTransport]:
         fake = transport if transport is not None else FakeTransport()
         backup_dir = tmp_path / "backups"
@@ -91,6 +92,7 @@ def make_window(qapp: QApplication, tmp_path: Path):
             backup_dir=backup_dir,
             dry_run=dry_run,
             auto_refresh=auto_refresh,
+            poll_interval_ms=poll_interval_ms,
         )
         window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
         window.show()
@@ -156,6 +158,102 @@ def test_navigation_switches_pages(make_window) -> None:
     window.navigate(99)
     window.navigate(-1)
     assert window.stack.currentIndex() == 4
+
+
+def test_background_poll_updates_live_state(make_window, qapp: QApplication) -> None:
+    window, service, transport = make_window(poll_interval_ms=20)
+    assert wait_until(qapp, lambda: window._connected and service.last_state is not None)
+
+    transport.active = 2
+    transport.memory[PROFILE_ADDRESSES[2] + 2] = 0  # external switch to stage 1
+    assert wait_until(
+        qapp,
+        lambda: service.last_state is not None
+        and service.last_state.active_profile == 2
+        and service.last_state.dpi.active_stage == 1,
+    )
+    assert window.overview.tile_profile.value.text() == "Profile 3"
+    assert window.overview.tile_dpi.value.text() == "200"
+    assert window.dpi_page._profile == 2
+    assert window.dpi_page._rows[0].radio.isChecked()
+
+
+def test_background_poll_preserves_unsaved_edits(make_window, qapp: QApplication) -> None:
+    window, service, transport = make_window(poll_interval_ms=20)
+    assert wait_until(qapp, lambda: window._connected and service.last_state is not None)
+    dpi = window.dpi_page
+    lighting = window.lighting_page
+
+    dpi._rows[0].x_spin.setValue(1000)
+    lighting.brightness.slider.setValue(9)
+    assert dpi._is_dirty()
+    assert lighting._draft() is not None
+
+    transport.memory[PROFILE_ADDRESSES[0] + 2] = 1  # external switch to stage 2
+    assert wait_until(qapp, lambda: dpi._loaded_active == 2)
+    assert dpi._rows[0].x_spin.value() == 1000
+    assert dpi._is_dirty()
+    assert dpi._rows[0].status.text() == "Modified"
+    assert dpi._rows[1].radio.isChecked()
+    assert lighting._draft() is not None
+    assert lighting.brightness.value() == 9
+    assert lighting.color_edit.text() == "#FF0000"
+
+
+def test_background_poll_is_silent(make_window, qapp: QApplication) -> None:
+    window, service, transport = make_window(poll_interval_ms=20)
+    assert wait_until(qapp, lambda: window._connected and service.last_state is not None)
+    busy_events: list[bool] = []
+    service.busyChanged.connect(busy_events.append)
+
+    transport.memory[PROFILE_ADDRESSES[0] + 2] = 1
+    assert wait_until(qapp, lambda: window.dpi_page._loaded_active == 2)
+    assert busy_events == []
+    assert window._busy is False
+    assert window.busy_label.text() == "Ready"
+
+
+def test_poll_skips_while_busy_or_hidden(make_window, monkeypatch) -> None:
+    window, service, _transport = make_window(auto_refresh=False, poll_interval_ms=20)
+    calls: list[bool] = []
+    monkeypatch.setattr(service, "poll", lambda: calls.append(True) or True)
+
+    window._busy = True
+    window._poll()
+    assert calls == []
+
+    window._busy = False
+    window._on_poll_timer()
+    assert calls == [True]
+
+    window.hide()
+    window._on_poll_timer()
+    assert calls == [True]
+
+
+def test_background_poll_reconnects_and_clears_banner(make_window, qapp: QApplication) -> None:
+    transport = FakeTransport()
+    online = {"value": False}
+
+    def service_factory(backup_dir: Path) -> DeviceService:
+        def factory() -> Mouse:
+            if not online["value"]:
+                raise DeviceNotFoundError("X-39 PRO not found")
+            return Mouse(transport=transport, backup_dir=backup_dir)
+
+        return DeviceService(factory)
+
+    window, service, _transport = make_window(
+        transport=transport, service_factory=service_factory, poll_interval_ms=20
+    )
+    assert wait_until(qapp, lambda: not window._busy and window.banner.kind == "error")
+    assert window._connected is False
+
+    online["value"] = True
+    assert wait_until(qapp, lambda: window._connected and service.last_state is not None)
+    assert window.status_pill.text.text() == "Connected"
+    assert window.overview.tile_profile.value.text() == "Profile 1"
+    assert window.banner.isVisible() is False
 
 
 def test_dpi_stage_selection_writes_zero_based_index(make_window, qapp: QApplication) -> None:

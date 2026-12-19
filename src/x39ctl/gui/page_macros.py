@@ -378,7 +378,7 @@ class MacrosPage(QWidget):
             self._loading = False
         self.slot_title.setText(f"Slot {self._selected_slot}")
         self.slot_state.setText("No device")
-        self.binding_status.setText("Connect the mouse and press Refresh to read its macros.")
+        self.binding_status.setText("Connect the mouse to read its macros.")
         self.left_warning.hide()
         self._update_enabled()
 
@@ -429,7 +429,7 @@ class MacrosPage(QWidget):
 
     def _update_binding_status(self) -> None:
         if self._state is None:
-            self.binding_status.setText("Connect the mouse and press Refresh to read its macros.")
+            self.binding_status.setText("Connect the mouse to read its macros.")
             self.left_warning.hide()
             return
         profile = int(self.profile_combo.currentData())

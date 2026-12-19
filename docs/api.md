@@ -161,8 +161,11 @@ raise SystemExit(main())  # add ["--dry-run"] to start in read-only mode
 ```
 
 `x39ctl.gui.app.main()` accepts `--dry-run` and `--version`. The window is constructed as
-`MainWindow(service, backup_dir=..., dry_run=..., auto_refresh=True)`, where `service` is a
-`x39ctl.gui.service.DeviceService` that serialises all HID work on one worker thread.
+`MainWindow(service, backup_dir=..., dry_run=..., auto_refresh=True, poll_interval_ms=1500)`,
+where `service` is a `x39ctl.gui.service.DeviceService` that serialises all HID work on one
+worker thread. While the window is visible and idle, it polls the mouse in the background
+(DPI and lighting, reusing the last macro read) and merges changes without discarding
+unsaved edits. Pass `poll_interval_ms=0` to disable polling.
 
 ## Errors
 

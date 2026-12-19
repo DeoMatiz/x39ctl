@@ -10,7 +10,7 @@ from ..dpi import DpiInfo
 from .dpi_widgets import DpiStageRow
 from .painters import DpiBars
 from .service import DeviceService, DeviceState, read_state
-from .widgets import Card, Divider, PageHeader, make_action, make_button, make_label
+from .widgets import Card, Divider, PageHeader, make_action, make_label
 
 
 class DpiPage(QWidget):
@@ -36,15 +36,10 @@ class DpiPage(QWidget):
             "DPI stages",
             "Five onboard sensitivity presets. Select the radio button to choose which one is active.",
         )
-        self.reload_button = make_button(
-            "Reload", variant="ghost", tooltip="Discard edits and read the mouse"
-        )
         self.apply_button = make_action(
             "Apply changes", tooltip="Write changed stages and verify them"
         )
-        self.reload_button.clicked.connect(self._reload)
         self.apply_button.clicked.connect(self._apply)
-        header.add_action(self.reload_button)
         header.add_action(self.apply_button)
         outer.addWidget(header)
 
@@ -154,6 +149,46 @@ class DpiPage(QWidget):
         self._refresh_statuses()
         self._update_buttons()
 
+    def apply_live_state(self, state: DeviceState) -> None:
+        """Merge a background poll, keeping unsaved stage edits intact."""
+        info: DpiInfo = state.dpi
+        self._connected = True
+        profile_changed = self._profile != info.profile
+        self._profile = info.profile
+        self.profile_label.setText(f"Profile {info.profile + 1}")
+        selected = self._selected_active()
+        follow_device = profile_changed or selected is None or selected == self._loaded_active
+        target = info.active_stage if follow_device else selected
+        loaded: dict[int, tuple[int, int, bool]] = {}
+        for row, stage in zip(self._rows, info.stages, strict=False):
+            values = (stage.x_dpi, stage.y_dpi, bool(stage.link))
+            loaded[stage.stage] = values
+            previous = self._loaded.get(stage.stage)
+            keep_edits = (
+                not profile_changed and previous is not None and row.values() != previous
+            )
+            if not keep_edits:
+                row.load(values, selected=stage.stage == target)
+            elif follow_device and row.radio.isChecked() != (stage.stage == target):
+                blocked = row.radio.blockSignals(True)
+                row.radio.setChecked(stage.stage == target)
+                row.radio.blockSignals(blocked)
+            row.set_editable(not self._busy)
+        self._loaded = loaded
+        self._loaded_active = info.active_stage
+        self.stage_bars.set_data(info.stages, info.active_stage)
+        current = info.stage(info.active_stage) if info.active_stage is not None else None
+        if current is not None:
+            self.map_hint.setText(
+                f"Stage {current.stage} is active at {current.x_dpi:,} DPI. "
+                "Pick another radio button and apply to switch."
+            )
+        else:
+            self.map_hint.setText("No active stage is reported by the mouse.")
+        self._refresh_highlights()
+        self._refresh_statuses()
+        self._update_buttons()
+
     def set_connected(self, connected: bool) -> None:
         self._connected = connected
         if not connected:
@@ -217,13 +252,12 @@ class DpiPage(QWidget):
     def _update_buttons(self) -> None:
         dirty = self._connected and self._is_dirty()
         self.apply_button.setEnabled(dirty and not self._busy)
-        self.reload_button.setEnabled(self._connected and not self._busy)
         count = len(self._changes())
         active_changed = (
             self._selected_active() is not None and self._selected_active() != self._loaded_active
         )
         if not self._connected:
-            self.hint.setText("Connect the mouse and press Refresh to read its stages.")
+            self.hint.setText("Connect the mouse to read its stages.")
             self.dirty_count.setText("")
         elif dirty:
             parts = []
@@ -238,10 +272,6 @@ class DpiPage(QWidget):
             self.dirty_count.setText("")
 
     # -- actions -----------------------------------------------------------
-    def _reload(self) -> None:
-        if self._connected and not self._busy:
-            self.service.refresh()
-
     def _apply(self) -> None:
         if not self._connected or self._busy or self._profile is None or not self._is_dirty():
             return
@@ -282,6 +312,6 @@ class DpiPage(QWidget):
             row.set_active_highlight(False)
             row.set_status("")
             row.set_editable(False)
-        self.hint.setText("Connect the mouse and press Refresh to read its stages.")
+        self.hint.setText("Connect the mouse to read its stages.")
         self.dirty_count.setText("")
         self._update_buttons()

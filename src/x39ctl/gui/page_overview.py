@@ -342,7 +342,7 @@ class OverviewPage(QWidget):
         self.light_title.setText("Lighting unavailable")
         self.light_hex.setText("#------")
         self.light_tag.hide()
-        self.light_detail.setText("Connect the mouse and press Refresh to read its state.")
+        self.light_detail.setText("Connect the mouse to read its state.")
         for dot, _tag in self._profile_dots:
             dot.setStyleSheet("background: #1B2944; border-radius: 9px; border: 2px solid #223252;")
             dot.setToolTip("")
