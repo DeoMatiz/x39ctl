@@ -32,7 +32,14 @@ class BackupStore:
         except OSError as exc:
             raise BackupError(f"cannot create backup directory {self.directory}: {exc}") from exc
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-        return self.directory / f"{prefix}_{stamp}{suffix}"
+        candidate = self.directory / f"{prefix}_{stamp}{suffix}"
+        sequence = 1
+        # Windows clocks can be coarse enough for rapid back-to-back saves to
+        # share a timestamp; never overwrite an earlier backup in that case.
+        while candidate.exists():
+            candidate = self.directory / f"{prefix}_{stamp}_{sequence}{suffix}"
+            sequence += 1
+        return candidate
 
     def save_dpi(self, profile: int, raw: bytes) -> Path:
         """Save a 32-byte DPI block as raw binary."""
