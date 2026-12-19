@@ -8,8 +8,9 @@ from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QVBoxLayout, QWidget
 from ..device import Mouse
 from ..dpi import DpiInfo
 from .dpi_widgets import DpiStageRow
+from .painters import DpiBars
 from .service import DeviceService, DeviceState, read_state
-from .widgets import Card, PageHeader, make_button, make_label
+from .widgets import Card, Divider, PageHeader, make_action, make_button, make_label
 
 
 class DpiPage(QWidget):
@@ -38,8 +39,8 @@ class DpiPage(QWidget):
         self.reload_button = make_button(
             "Reload", variant="ghost", tooltip="Discard edits and read the mouse"
         )
-        self.apply_button = make_button(
-            "Apply changes", variant="primary", tooltip="Write changed stages and verify them"
+        self.apply_button = make_action(
+            "Apply changes", tooltip="Write changed stages and verify them"
         )
         self.reload_button.clicked.connect(self._reload)
         self.apply_button.clicked.connect(self._apply)
@@ -64,6 +65,9 @@ class DpiPage(QWidget):
             1,
         )
         outer.addWidget(note)
+
+        body = QHBoxLayout()
+        body.setSpacing(14)
 
         card = Card()
         card_layout = QVBoxLayout(card)
@@ -94,7 +98,32 @@ class DpiPage(QWidget):
         self.dirty_count = make_label("", "dim")
         footer.addWidget(self.dirty_count)
         card_layout.addLayout(footer)
-        outer.addWidget(card)
+        body.addWidget(card, 3)
+
+        map_card = Card()
+        map_layout = QVBoxLayout(map_card)
+        map_layout.setContentsMargins(20, 16, 20, 16)
+        map_layout.setSpacing(6)
+        map_layout.addWidget(make_label("STAGE MAP", "overline"))
+        map_layout.addWidget(
+            make_label("Sensitivity across the five stages of this profile.", "muted", wrap=True)
+        )
+        self.stage_bars = DpiBars()
+        map_layout.addWidget(self.stage_bars)
+        self.map_hint = make_label("", "dim", wrap=True)
+        map_layout.addWidget(self.map_hint)
+        map_layout.addStretch(1)
+        map_layout.addWidget(Divider())
+        map_layout.addWidget(
+            make_label(
+                "Bars are scaled to the highest stage in this profile, so the shape of your "
+                "sensitivity curve is easy to read at a glance.",
+                "dim",
+                wrap=True,
+            )
+        )
+        body.addWidget(map_card, 2)
+        outer.addLayout(body)
         outer.addStretch(1)
 
         self._show_empty("Waiting for device")
@@ -112,6 +141,15 @@ class DpiPage(QWidget):
             self._loaded[stage.stage] = values
             row.load(values, selected=stage.stage == info.active_stage)
             row.set_editable(not self._busy)
+        self.stage_bars.set_data(info.stages, info.active_stage)
+        current = info.stage(info.active_stage) if info.active_stage is not None else None
+        if current is not None:
+            self.map_hint.setText(
+                f"Stage {current.stage} is active at {current.x_dpi:,} DPI. "
+                "Pick another radio button and apply to switch."
+            )
+        else:
+            self.map_hint.setText("No active stage is reported by the mouse.")
         self._refresh_highlights()
         self._refresh_statuses()
         self._update_buttons()
@@ -228,6 +266,7 @@ class DpiPage(QWidget):
     def _on_applied(self, result: object) -> None:
         if isinstance(result, DeviceState):
             self.service.publish(result)
+        self.apply_button.flash_success()
         self.message.emit("success", "DPI stages were written and verified.")
 
     # -- empty state -------------------------------------------------------
@@ -236,6 +275,8 @@ class DpiPage(QWidget):
         self._loaded = {}
         self._loaded_active = None
         self.profile_label.setText(caption)
+        self.stage_bars.set_data(None, None)
+        self.map_hint.setText("Connect the mouse to see the sensitivity map.")
         for row in self._rows:
             row.set_empty()
             row.set_active_highlight(False)

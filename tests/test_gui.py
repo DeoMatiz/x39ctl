@@ -626,3 +626,101 @@ def test_macros_page_validation_import_clear_apply_and_backup(
             and list(window._backup_dir.glob("macros_*.json"))
         ),
     )
+
+
+def test_mouse_view_exposes_every_button_and_emits_clicks(qapp: QApplication) -> None:
+    from PySide6.QtCore import QPoint
+    from PySide6.QtTest import QTest
+
+    from x39ctl.gui.painters import BUTTON_NAMES, MouseView
+
+    view = MouseView()
+    view.resize(250, 330)
+    view.show()
+    view.set_lighting((255, 0, 0), 0, 5, 5, enabled=True)
+    view.set_profile(3)
+    view.set_active_button("side:5")
+    regions = view._regions()
+    assert set(regions) == set(BUTTON_NAMES)
+    assert len(regions) == 20
+    assert not view.grab().isNull()
+
+    clicked: list[str] = []
+    view.buttonActivated.connect(clicked.append)
+    scale, dx, dy = view._transform()
+    center = regions["side:5"].center()
+    point = QPoint(int(dx + center.x() * scale), int(dy + center.y() * scale))
+    QTest.mouseClick(view, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)
+    assert clicked == ["side:5"]
+    view.close()
+
+
+def test_toggle_switch_checks_and_paints(qapp: QApplication) -> None:
+    from x39ctl.gui.widgets import ToggleSwitch
+
+    toggle = ToggleSwitch()
+    seen: list[bool] = []
+    toggle.toggled.connect(seen.append)
+    toggle.setChecked(True)
+    assert toggle.isChecked() is True
+    assert seen == [True]
+    assert not toggle.grab().isNull()
+    toggle.setChecked(False)
+    assert seen == [True, False]
+
+
+def test_overview_mouse_render_follows_lighting(make_window, qapp: QApplication) -> None:
+    window, _service, _transport = make_window()
+    assert wait_until(qapp, lambda: window._connected and not window._busy)
+    overview = window.overview
+    assert overview.mouse_view._enabled is True
+    assert overview.mouse_view._profile == 1
+    assert overview.mouse_view._mode_key == 0
+    assert overview.device_name.text() == "Fake X-39 PRO"
+    assert "profile 1 of 5" in overview.device_caption.text()
+    window.navigate(2)
+    lighting = window.lighting_page
+    assert lighting.preview_mouse._enabled is True
+    assert lighting.preview_mouse._color == (255, 0, 0)
+
+
+def test_reduced_motion_is_opt_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    from x39ctl.gui import painters
+
+    monkeypatch.delenv("X39CTL_REDUCED_MOTION", raising=False)
+    assert painters.animations_enabled() is True
+    monkeypatch.setenv("X39CTL_REDUCED_MOTION", "1")
+    assert painters.animations_enabled() is False
+    monkeypatch.setenv("X39CTL_REDUCED_MOTION", "off")
+    assert painters.animations_enabled() is True
+
+
+def test_passive_mouse_view_ignores_clicks(qapp: QApplication) -> None:
+    from PySide6.QtCore import QPoint
+    from PySide6.QtTest import QTest
+
+    from x39ctl.gui.painters import MouseView
+
+    view = MouseView(interactive=False)
+    view.resize(250, 340)
+    view.show()
+    qapp.processEvents()
+    clicked: list[str] = []
+    view.buttonActivated.connect(clicked.append)
+    scale, dx, dy = view._transform()
+    center = view._regions()["main:1"].center()
+    point = QPoint(int(dx + center.x() * scale), int(dy + center.y() * scale))
+    QTest.mouseClick(view, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)
+    assert clicked == []
+    assert view._active is None
+    view.close()
+
+
+def test_overview_mouse_click_opens_macro_binding(make_window, qapp: QApplication) -> None:
+    window, _service, _transport = make_window()
+    assert wait_until(qapp, lambda: window._connected and not window._busy)
+    window.overview.mouse_view.buttonActivated.emit("side:5")
+    assert window.stack.currentIndex() == 3
+    assert window._nav_buttons[3].isChecked() is True
+    assert window.macros_page.button_combo.currentData() == "side:5"
+    assert window.overview.mouse_view._active == "side:5"

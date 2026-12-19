@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import QEasingCurve, QRectF, QSize, Qt, QTimer, QVariantAnimation, Signal
+from PySide6.QtGui import QColor, QPainter, QPaintEvent
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -15,7 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import theme
-from .painters import color_dot_icon
+from .painters import animations_enabled, color_dot_icon
 
 
 def repolish(widget: QWidget) -> None:
@@ -47,6 +49,16 @@ def make_label(
     return label
 
 
+def make_action(
+    text: str,
+    *,
+    tooltip: str | None = None,
+    parent: QWidget | None = None,
+) -> ActionButton:
+    """A primary button that can flash a success confirmation."""
+    return ActionButton(text, tooltip=tooltip, parent=parent)
+
+
 def make_button(
     text: str,
     *,
@@ -61,6 +73,102 @@ def make_button(
         button.setToolTip(tooltip)
     button.setCursor(Qt.CursorShape.PointingHandCursor)
     return button
+
+
+class ActionButton(QPushButton):
+    """Primary action button that confirms a successful write in place."""
+
+    def __init__(
+        self,
+        text: str,
+        *,
+        tooltip: str | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(text, parent)
+        self._base_text = text
+        self.setProperty("variant", "primary")
+        if tooltip:
+            self.setToolTip(tooltip)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._reset_timer = QTimer(self)
+        self._reset_timer.setSingleShot(True)
+        self._reset_timer.setInterval(2200)
+        self._reset_timer.timeout.connect(self.reset_feedback)
+
+    def flash_success(self, text: str = "Applied") -> None:
+        """Briefly morph into a success state after a verified write."""
+        self.setText(f"\u2713 {text}")
+        set_property(self, "state", "success")
+        self._reset_timer.start()
+
+    def reset_feedback(self) -> None:
+        self._reset_timer.stop()
+        self.setText(self._base_text)
+        set_property(self, "state", "")
+
+
+class ToggleSwitch(QAbstractButton):
+    """Small animated on/off switch used for settings."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFixedSize(52, 28)
+        self._position = 0.0
+        self._animation = QVariantAnimation(self)
+        self._animation.setDuration(170)
+        self._animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._animation.valueChanged.connect(self._on_step)
+        self.toggled.connect(self._animate)
+
+    def sizeHint(self) -> QSize:
+        return QSize(52, 28)
+
+    def _animate(self, checked: bool) -> None:
+        target = 1.0 if checked else 0.0
+        self._animation.stop()
+        if not animations_enabled():
+            self._position = target
+            self.update()
+            return
+        self._animation.setStartValue(self._position)
+        self._animation.setEndValue(target)
+        self._animation.start()
+
+    def _on_step(self, value: float) -> None:
+        self._position = float(value)
+        self.update()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(self.rect()).adjusted(1.0, 3.0, -1.0, -3.0)
+        radius = rect.height() / 2.0
+        on = self._position
+        track = QColor(theme.ACCENT).darker(100 + int(30 * (1.0 - on)))
+        if not self.isEnabled():
+            track = QColor("#2A3550")
+        elif on < 0.5:
+            track = QColor("#22314E")
+        if on > 0.02 and self.isEnabled():
+            glow = QColor(theme.ACCENT)
+            glow.setAlphaF(0.22 * on)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(glow)
+            painter.drawRoundedRect(rect.adjusted(-2, -2, 2, 2), radius + 2, radius + 2)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(track)
+        painter.drawRoundedRect(rect, radius, radius)
+
+        knob_diameter = rect.height() - 6.0
+        travel = rect.width() - knob_diameter - 6.0
+        knob_x = rect.left() + 3.0 + travel * on
+        knob = QRectF(knob_x, rect.top() + 3.0, knob_diameter, knob_diameter)
+        painter.setBrush(QColor(theme.TEXT if self.isEnabled() else "#7A88A6"))
+        painter.drawEllipse(knob)
+        painter.end()
 
 
 class Card(QFrame):
@@ -241,13 +349,12 @@ class ProfileChip(QPushButton):
         self._refresh()
 
     def _refresh(self) -> None:
-        label = f"Profile {self.profile + 1}"
-        if self._active:
-            label += "  / active"
-        self.setText(label)
+        self.setText(f"Profile {self.profile + 1}")
         self.setIcon(color_dot_icon(self._color))
+        self.setProperty("onboard", "true" if self._active else "false")
         hex_color = "#{:02X}{:02X}{:02X}".format(*self._color)
-        self.setToolTip(f"Profile {self.profile + 1}: {self._effect} ({hex_color})")
+        suffix = " · onboard active" if self._active else ""
+        self.setToolTip(f"Profile {self.profile + 1}: {self._effect} ({hex_color}){suffix}")
 
 
 class SwatchRow(QWidget):

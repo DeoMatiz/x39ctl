@@ -143,6 +143,13 @@ QLabel[role="eyebrow"] {
     color: ${DIM};
 }
 
+QLabel[role="overline"] {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    color: ${ACCENT};
+}
+
 QLabel[role="link"] {
     color: ${ACCENT};
 }
@@ -162,7 +169,14 @@ QLabel[role="danger"] {
 QFrame[card="true"] {
     background: ${CARD};
     border: 1px solid ${BORDER};
-    border-radius: 16px;
+    border-radius: 18px;
+}
+
+QFrame[card="hero"] {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 #14213A, stop:0.55 ${CARD}, stop:1 #0D1729);
+    border: 1px solid #26395C;
+    border-radius: 20px;
 }
 
 QFrame[card="soft"] {
@@ -192,8 +206,8 @@ QFrame[separator="true"] {
 QPushButton {
     background: #16213A;
     border: 1px solid ${BORDER};
-    border-radius: 10px;
-    padding: 9px 16px;
+    border-radius: 12px;
+    padding: 9px 18px;
     color: #DCE6FA;
     font-weight: 650;
 }
@@ -207,6 +221,10 @@ QPushButton:pressed {
     background: #121C31;
 }
 
+QPushButton:focus {
+    border-color: ${ACCENT};
+}
+
 QPushButton:disabled {
     background: #0D1627;
     border-color: ${BORDER_SOFT};
@@ -216,7 +234,10 @@ QPushButton:disabled {
 QPushButton[variant="primary"] {
     background: ${ACCENT};
     border: 1px solid ${ACCENT_HOVER};
+    border-radius: 18px;
+    padding: 9px 22px;
     color: ${ON_ACCENT};
+    font-weight: 700;
 }
 
 QPushButton[variant="primary"]:hover {
@@ -225,6 +246,14 @@ QPushButton[variant="primary"]:hover {
 
 QPushButton[variant="primary"]:pressed {
     background: ${ACCENT_PRESSED};
+    padding-top: 10px;
+    padding-bottom: 8px;
+}
+
+QPushButton[variant="primary"][state="success"] {
+    background: ${GREEN};
+    border-color: ${GREEN};
+    color: #06231A;
 }
 
 QPushButton[variant="primary"]:disabled {
@@ -270,8 +299,9 @@ QPushButton[variant="danger"]:disabled {
 QPushButton[nav="true"] {
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 11px;
-    padding: 11px 14px;
+    border-left: 3px solid transparent;
+    border-radius: 12px;
+    padding: 10px 14px 10px 11px;
     text-align: left;
     color: ${MUTED};
     font-weight: 600;
@@ -283,8 +313,9 @@ QPushButton[nav="true"]:hover {
 }
 
 QPushButton[nav="true"]:checked {
-    background: #16264A;
-    border-color: #2A4275;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #1B2F57, stop:1 #14213A);
+    border: 1px solid #2A4275;
+    border-left: 3px solid ${ACCENT};
     color: ${TEXT};
     font-weight: 700;
 }
@@ -292,8 +323,8 @@ QPushButton[nav="true"]:checked {
 QPushButton[chip="true"] {
     background: #101B2F;
     border: 1px solid ${BORDER};
-    border-radius: 9px;
-    padding: 5px 10px;
+    border-radius: 14px;
+    padding: 6px 13px;
     color: ${MUTED};
     font-size: 12px;
     font-weight: 650;
@@ -304,8 +335,12 @@ QPushButton[chip="true"]:hover {
     color: ${TEXT};
 }
 
+QPushButton[chip="true"][onboard="true"] {
+    border-color: #35528A;
+}
+
 QPushButton[chip="true"]:checked {
-    background: #1B2E55;
+    background: #1C3157;
     border-color: ${ACCENT};
     color: ${TEXT};
 }
@@ -313,8 +348,8 @@ QPushButton[chip="true"]:checked {
 QLineEdit, QSpinBox, QComboBox, QDoubleSpinBox {
     background: #0B1526;
     border: 1px solid ${BORDER};
-    border-radius: 9px;
-    padding: 7px 10px;
+    border-radius: 10px;
+    padding: 7px 11px;
     selection-background-color: ${ACCENT};
     selection-color: ${ON_ACCENT};
     color: ${TEXT};
@@ -379,28 +414,29 @@ QCheckBox::indicator:checked {
 }
 
 QSlider::groove:horizontal {
-    height: 6px;
-    border-radius: 3px;
+    height: 8px;
+    border-radius: 4px;
     background: #1A2740;
 }
 
 QSlider::sub-page:horizontal {
-    height: 6px;
-    border-radius: 3px;
-    background: ${ACCENT};
+    height: 8px;
+    border-radius: 4px;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 ${ACCENT}, stop:1 ${CYAN});
 }
 
 QSlider::handle:horizontal {
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
     margin: -5px 0;
-    border-radius: 8px;
-    background: ${TEXT};
-    border: 2px solid ${ACCENT};
+    border-radius: 9px;
+    background: ${ACCENT};
+    border: 3px solid #0B1526;
 }
 
 QSlider::handle:horizontal:hover {
     background: ${ACCENT_HOVER};
+    border-color: #1C3157;
 }
 
 QSlider::handle:horizontal:disabled {
@@ -461,7 +497,7 @@ QTableWidget {
     background: ${SURFACE};
     alternate-background-color: #0D1729;
     border: 1px solid ${BORDER_SOFT};
-    border-radius: 10px;
+    border-radius: 12px;
     gridline-color: ${BORDER_SOFT};
     selection-background-color: ${CARD_ACTIVE};
     selection-color: ${TEXT};
@@ -491,7 +527,7 @@ QToolTip {
     background: ${CARD};
     color: ${TEXT};
     border: 1px solid ${BORDER};
-    border-radius: 8px;
+    border-radius: 10px;
     padding: 6px 8px;
 }
 
@@ -612,8 +648,8 @@ QLabel[role="chip"] {
 QPushButton[effect="true"] {
     background: #0E182B;
     border: 1px solid ${BORDER_SOFT};
-    border-radius: 11px;
-    padding: 9px 4px;
+    border-radius: 12px;
+    padding: 10px 4px;
     color: ${MUTED};
     font-weight: 600;
     font-size: 12px;
@@ -626,8 +662,8 @@ QPushButton[effect="true"]:hover {
 }
 
 QPushButton[effect="true"]:checked {
-    background: #172A52;
-    border-color: ${ACCENT};
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #1E3560, stop:1 #16264A);
+    border: 1px solid ${ACCENT};
     color: ${TEXT};
     font-weight: 700;
 }

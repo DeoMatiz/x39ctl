@@ -8,7 +8,6 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
-    QCheckBox,
     QGridLayout,
     QHBoxLayout,
     QVBoxLayout,
@@ -19,7 +18,7 @@ from .._version import __version__
 from ..backup import default_backup_dir
 from . import theme
 from .service import DeviceState
-from .widgets import Card, PageHeader, make_button, make_label
+from .widgets import Card, PageHeader, ToggleSwitch, make_button, make_label
 
 _LINKS = (
     ("GitHub repository", "https://github.com/DeoMatiz/x39ctl"),
@@ -83,17 +82,28 @@ class AboutPage(QWidget):
         options_layout.setSpacing(10)
         options_layout.addWidget(make_label("Options", "h3"))
 
-        self.dry_run = QCheckBox("Dry-run mode: read the mouse but do not write anything")
-        self.dry_run.setCursor(Qt.CursorShape.PointingHandCursor)
+        toggle_row = QHBoxLayout()
+        toggle_row.setContentsMargins(0, 2, 0, 4)
+        toggle_row.setSpacing(16)
+        toggle_text = QVBoxLayout()
+        toggle_text.setContentsMargins(0, 0, 0, 0)
+        toggle_text.setSpacing(3)
+        toggle_text.addWidget(make_label("Dry-run mode", "h3"))
+        toggle_text.addWidget(
+            make_label("Read the mouse and simulate writes without sending anything to it.", "muted", wrap=True)
+        )
+        self.dry_run = ToggleSwitch()
+        self.dry_run.setToolTip("Read the mouse but do not write anything")
         self.dry_run.toggled.connect(self.dryRunToggled.emit)
-        options_layout.addWidget(self.dry_run)
+        toggle_row.addLayout(toggle_text, 1)
+        toggle_row.addWidget(self.dry_run, 0, Qt.AlignmentFlag.AlignVCenter)
+        options_layout.addLayout(toggle_row)
         dry_hint = make_label(
             "Useful for inspecting a new device or testing a preset without changing it. "
             "The switch reconnects the mouse and refreshes the window.",
             "dim",
             wrap=True,
         )
-        dry_hint.setContentsMargins(23, 0, 0, 4)
         options_layout.addWidget(dry_hint)
 
         folder_row = QHBoxLayout()

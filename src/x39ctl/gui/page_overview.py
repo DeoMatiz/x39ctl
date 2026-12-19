@@ -10,7 +10,7 @@ from ..protocol import PROFILE_COUNT
 from ..transport import DeviceInfo
 from . import theme
 from .formatting import effect_name, is_experimental, mode_definition
-from .painters import ColorOrb, DpiBars
+from .painters import ColorOrb, DpiBars, MouseView
 from .service import DeviceState
 from .widgets import Card, PageHeader, StatTile, make_button, make_label
 
@@ -64,15 +64,64 @@ class OverviewPage(QWidget):
         header.add_action(self.backup_button)
         outer.addWidget(header)
 
-        tiles = QHBoxLayout()
-        tiles.setSpacing(14)
+        self.mouse_view = MouseView()
+        self.mouse_view.setMinimumWidth(232)
+
+        hero = Card()
+        hero.setProperty("card", "hero")
+        hero_layout = QHBoxLayout(hero)
+        hero_layout.setContentsMargins(20, 16, 22, 18)
+        hero_layout.setSpacing(22)
+        hero_layout.addWidget(self.mouse_view, 0)
+
+        hero_column = QVBoxLayout()
+        hero_column.setContentsMargins(0, 0, 0, 0)
+        hero_column.setSpacing(6)
+        hero_column.addWidget(make_label("CONNECTED DEVICE", "overline"))
+        self.device_name = make_label("X-39 PRO", "h2")
+        self.device_caption = make_label("Waiting for device", "dim")
+        hero_column.addWidget(self.device_name)
+        hero_column.addWidget(self.device_caption)
+
+        dots_row = QHBoxLayout()
+        dots_row.setContentsMargins(0, 8, 0, 0)
+        dots_row.setSpacing(14)
+        self._profile_dots: list[tuple[QLabel, QLabel]] = []
+        for index in range(PROFILE_COUNT):
+            column = QVBoxLayout()
+            column.setContentsMargins(0, 0, 0, 0)
+            column.setSpacing(3)
+            dot = QLabel()
+            dot.setFixedSize(18, 18)
+            tag = make_label(f"P{index + 1}", "dim")
+            tag.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            column.addWidget(dot, 0, Qt.AlignmentFlag.AlignHCenter)
+            column.addWidget(tag)
+            dots_row.addLayout(column)
+            self._profile_dots.append((dot, tag))
+        dots_row.addStretch(1)
+        hero_column.addLayout(dots_row)
+        self.mouse_hint = make_label(
+            "Click any button on the mouse to open its macro binding.", "dim", wrap=True
+        )
+        hero_column.addWidget(self.mouse_hint)
+        hero_column.addSpacing(4)
+
+        tiles = QGridLayout()
+        tiles.setContentsMargins(0, 0, 0, 0)
+        tiles.setHorizontalSpacing(12)
+        tiles.setVerticalSpacing(12)
         self.tile_profile = StatTile("Active profile")
         self.tile_dpi = StatTile("Sensitivity")
         self.tile_light = StatTile("Lighting")
         self.tile_connection = StatTile("Connection")
-        for tile in (self.tile_profile, self.tile_dpi, self.tile_light, self.tile_connection):
-            tiles.addWidget(tile, 1)
-        outer.addLayout(tiles)
+        tiles.addWidget(self.tile_profile, 0, 0)
+        tiles.addWidget(self.tile_dpi, 0, 1)
+        tiles.addWidget(self.tile_light, 1, 0)
+        tiles.addWidget(self.tile_connection, 1, 1)
+        hero_column.addLayout(tiles)
+        hero_layout.addLayout(hero_column, 1)
+        outer.addWidget(hero)
 
         middle = QHBoxLayout()
         middle.setSpacing(14)
@@ -95,7 +144,7 @@ class OverviewPage(QWidget):
         light_layout = QHBoxLayout(light_card)
         light_layout.setContentsMargins(20, 16, 20, 16)
         light_layout.setSpacing(14)
-        self.orb = ColorOrb(112)
+        self.orb = ColorOrb(104)
         light_layout.addWidget(self.orb, 0, Qt.AlignmentFlag.AlignVCenter)
 
         orb_column = QVBoxLayout()
@@ -116,25 +165,6 @@ class OverviewPage(QWidget):
         orb_column.addLayout(hex_row)
         orb_column.addWidget(self.light_detail)
         orb_column.addStretch(1)
-
-        dots_row = QHBoxLayout()
-        dots_row.setContentsMargins(0, 4, 0, 0)
-        dots_row.setSpacing(10)
-        self._profile_dots: list[tuple[QLabel, QLabel]] = []
-        for index in range(PROFILE_COUNT):
-            column = QVBoxLayout()
-            column.setContentsMargins(0, 0, 0, 0)
-            column.setSpacing(3)
-            dot = QLabel()
-            dot.setFixedSize(18, 18)
-            tag = make_label(f"P{index + 1}", "dim")
-            tag.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            column.addWidget(dot, 0, Qt.AlignmentFlag.AlignHCenter)
-            column.addWidget(tag)
-            dots_row.addLayout(column)
-            self._profile_dots.append((dot, tag))
-        dots_row.addStretch(1)
-        orb_column.addLayout(dots_row)
         light_layout.addLayout(orb_column, 1)
         middle.addWidget(light_card, 2)
         outer.addLayout(middle)
@@ -215,6 +245,11 @@ class OverviewPage(QWidget):
             "Connection",
         )
         self.tile_connection.setToolTip(info.product or "X-39 PRO")
+        self.device_name.setText(info.product or "X-39 PRO")
+        self.device_caption.setText(
+            f"VID {info.vendor_id:04X} · PID {info.product_id:04X} · profile {active + 1} of {PROFILE_COUNT}"
+        )
+        self.mouse_view.set_profile(active + 1)
 
         led_state = led.get(active)
         title, detail = _lighting_summary(state)
@@ -227,6 +262,13 @@ class OverviewPage(QWidget):
         self.dpi_bars.set_data(dpi.stages, dpi.active_stage)
 
         self.orb.set_state(
+            led_state.color,
+            led_state.mode_key,
+            orb_brightness,
+            led_state.speed,
+            enabled=True,
+        )
+        self.mouse_view.set_lighting(
             led_state.color,
             led_state.mode_key,
             orb_brightness,
@@ -292,6 +334,10 @@ class OverviewPage(QWidget):
         self.tile_connection.set("Offline" if caption == "Not connected" else "-", caption, "Connection")
         self.dpi_caption.setText("No data")
         self.dpi_bars.set_data(None, None)
+        self.device_name.setText("X-39 PRO")
+        self.device_caption.setText(caption)
+        self.mouse_view.set_lighting((0, 0, 0), None, 0, 0, enabled=False)
+        self.mouse_view.set_profile(1)
         self.orb.set_state((0, 0, 0), None, 0, 0, enabled=False)
         self.light_title.setText("Lighting unavailable")
         self.light_hex.setText("#------")

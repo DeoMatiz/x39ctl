@@ -4,6 +4,28 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- GUI mouse render: a top-down `MouseView` of the X-39 PRO with all 20 button regions, live
+  lighting glow, hover tooltips and click-through to the matching macro binding. It is the
+  centrepiece of the Overview hero card and the live preview on the Lighting page.
+- DPI page **Stage map** card with the profile's sensitivity curve next to the stage editor.
+- `ActionButton` (progress and in-place success confirmation) for Apply lighting, Apply
+  changes and Save macro; `ToggleSwitch` for the dry-run option.
+- Reduced-motion switch for GUI animations (`X39CTL_REDUCED_MOTION=1` or the Qt app property
+  `reducedMotion`).
+
+### Changed
+
+- GUI restyle around the existing dark palette and single `#5B8CFF` accent: hero card with
+  profile dots and 2×2 stat tiles on Overview, grouped sidebar navigation (`DEVICE`/`TOOLS`)
+  with glyph icons, segmented effect picker, thicker gradient sliders and rounded cards.
+- Overview, DPI, Lighting, Macros and About layouts rearranged so primary actions sit in the
+  page header and summaries sit next to the controls they describe.
+- Refreshed `docs/assets/gui-overview.png` and `docs/assets/gui-lighting.png`.
+
 ## [0.3.1] - 2026-12-19
 
 ### Fixed

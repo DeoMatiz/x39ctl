@@ -31,7 +31,7 @@ from ..macro import (
 )
 from ..protocol import PROFILE_COUNT
 from .service import DeviceService, DeviceState, read_state
-from .widgets import Card, Divider, PageHeader, make_button, make_label
+from .widgets import Card, Divider, PageHeader, make_action, make_button, make_label
 
 #: Labels for every physical button entry (key = button token passed to the API).
 BUTTON_LABELS: dict[str, str] = {
@@ -215,8 +215,8 @@ class MacrosPage(QWidget):
             "Import .MSMACRO...", variant="ghost", tooltip="Load events from a vendor macro file"
         )
         self.clear_button = make_button("Clear slot", tooltip="Replace the slot with an empty macro")
-        self.save_button = make_button(
-            "Save macro", variant="primary", tooltip="Write the events to the selected slot and verify"
+        self.save_button = make_action(
+            "Save macro", tooltip="Write the events to the selected slot and verify"
         )
         self.import_button.clicked.connect(self._choose_msmacro)
         self.clear_button.clicked.connect(self._clear_macro)
@@ -291,6 +291,14 @@ class MacrosPage(QWidget):
         outer.addStretch(1)
 
         self._show_empty()
+
+    def select_button(self, token: str) -> bool:
+        """Select the binding editor entry for *token* (for example ``side:5``)."""
+        index = self.button_combo.findData(token)
+        if index < 0:
+            return False
+        self.button_combo.setCurrentIndex(index)
+        return True
 
     # -- state -------------------------------------------------------------
     def apply_state(self, state: DeviceState) -> None:
@@ -469,7 +477,9 @@ class MacrosPage(QWidget):
 
         self.service.run(
             work,
-            lambda result: self._on_macro_written(result, f"Macro slot {slot} was written and verified."),
+            lambda result: self._on_macro_written(
+                result, f"Macro slot {slot} was written and verified.", flash=True
+            ),
             label=f"Writing macro slot {slot}...",
         )
 
@@ -607,10 +617,12 @@ class MacrosPage(QWidget):
     def _backup(self) -> None:
         self.backup()
 
-    def _on_macro_written(self, result: object, text: str) -> None:
+    def _on_macro_written(self, result: object, text: str, *, flash: bool = False) -> None:
         self._dirty = False
         if isinstance(result, DeviceState):
             self.service.publish(result)
+        if flash:
+            self.save_button.flash_success()
         self.message.emit("success", text)
 
     def _on_result(self, result: object, text: str) -> None:

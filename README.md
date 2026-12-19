@@ -151,9 +151,9 @@ x39ctl --dry-run gui    # inspect the mouse without writing anything
 
 | Tab | What it does |
 |---|---|
-| **Overview** | Live snapshot: active profile, current DPI, lighting summary, a DPI chart and a table of all five profiles. One-click full backup. |
-| **DPI stages** | Edit X/Y DPI and link flags for all five stages, choose the active stage, and apply only what changed. |
-| **Lighting** | Per-profile effect picker (including experimental effects), colour field with palette, brightness/speed sliders and an animated preview. |
+| **Overview** | Live snapshot built around a top-down render of the mouse: click any of its 20 buttons to jump straight to that button's macro binding. Shows the active profile, current DPI, lighting summary, a DPI chart and a table of all five profiles. One-click full backup. |
+| **DPI stages** | Edit X/Y DPI and link flags for all five stages, choose the active stage, and apply only what changed. A **Stage map** card draws the sensitivity curve of the profile next to the editor. |
+| **Lighting** | Per-profile effect picker (including experimental effects), colour field with palette, brightness/speed sliders and a live mouse preview that mirrors the selected effect, colour and speed. |
 | **Macros & buttons** | Edit the 20 hardware macro slots as raw `MAP:LO:HI` events, import vendor `.MSMACRO` files, bind any of the 20 physical button entries (6 main, 12 side, 2 extra) to a slot with a repeat count, restore factory functions, apply and back up. |
 | **Presets & backups** | Save presets, browse automatic backups, restore a DPI block, a lighting record or a full preset. |
 | **Settings & about** | Device details, dry-run switch, backup folder, version and useful links. |
@@ -161,6 +161,12 @@ x39ctl --dry-run gui    # inspect the mouse without writing anything
 <p align="center">
   <img src="docs/assets/gui-lighting.png" alt="x39ctl GUI — Lighting tab" width="820">
 </p>
+
+The sidebar groups the device pages and the tools, primary actions are single buttons that
+show progress and confirm success in place, and the interface uses one dark palette with a
+single accent colour. Short transitions (bar reveals, hover highlights, the live mouse glow)
+can be disabled with `X39CTL_REDUCED_MOTION=1` or by setting the Qt app property
+`reducedMotion` to `true`.
 
 HID traffic runs on a single worker thread, so the window stays responsive; connection state,
 busy indicator and success/error banners keep you informed. If the `gui` extra is not

@@ -29,7 +29,7 @@ from .formatting import (
     mode_description,
     mode_name,
 )
-from .painters import ColorOrb
+from .painters import MouseView
 from .service import DeviceService, DeviceState, read_state
 from .widgets import (
     Card,
@@ -38,6 +38,7 @@ from .widgets import (
     PageHeader,
     ProfileChip,
     SwatchRow,
+    make_action,
     make_button,
     make_label,
 )
@@ -76,8 +77,8 @@ class LightingPage(QWidget):
             "Each onboard profile keeps its own effect, colour and speed. Pick a profile, tune it, then apply.",
         )
         self.revert_button = make_button("Revert", variant="ghost", tooltip="Discard edits for this profile")
-        self.apply_button = make_button(
-            "Apply lighting", variant="primary", tooltip="Write the effect and verify it"
+        self.apply_button = make_action(
+            "Apply lighting", tooltip="Write the effect and verify it"
         )
         self.revert_button.clicked.connect(self._revert)
         self.apply_button.clicked.connect(self._apply)
@@ -171,15 +172,31 @@ class LightingPage(QWidget):
         tune_layout.addWidget(self.brightness)
         tune_layout.addWidget(self.speed)
         tune_layout.addStretch(1)
+        tune_layout.addWidget(Divider())
+        tune_hint = QHBoxLayout()
+        tune_hint.setContentsMargins(0, 0, 0, 0)
+        tune_hint.setSpacing(10)
+        tune_hint.addWidget(make_label("TIP", "overline"), 0, Qt.AlignmentFlag.AlignTop)
+        tune_hint.addWidget(
+            make_label(
+                "Colour, brightness and speed are stored per profile. Your edits are kept "
+                "when you switch profiles above, so you can tune several before applying.",
+                "dim",
+                wrap=True,
+            ),
+            1,
+        )
+        tune_layout.addLayout(tune_hint)
         body.addWidget(tune_card, 3)
 
         preview_card = Card()
         preview_layout = QVBoxLayout(preview_card)
         preview_layout.setContentsMargins(20, 16, 20, 18)
         preview_layout.setSpacing(8)
-        preview_layout.addWidget(make_label("PREVIEW", "eyebrow"))
-        self.orb = ColorOrb(158)
-        preview_layout.addWidget(self.orb, 0, Qt.AlignmentFlag.AlignHCenter)
+        preview_layout.addWidget(make_label("LIVE PREVIEW", "overline"))
+        self.preview_mouse = MouseView(interactive=False)
+        self.preview_mouse.setFixedHeight(248)
+        preview_layout.addWidget(self.preview_mouse)
         self.preview_name = make_label("-", "h2")
         self.preview_name.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         self.preview_hex = make_label("#------", "chip")
@@ -355,7 +372,8 @@ class LightingPage(QWidget):
         brightness = draft.brightness if uses_brightness else 9
         speed = draft.speed if uses_speed else 0
         enabled = self._mode_key not in (None, 7)
-        self.orb.set_state(color, self._mode_key, brightness, speed, enabled=enabled)
+        self.preview_mouse.set_lighting(color, self._mode_key, brightness, speed, enabled=enabled)
+        self.preview_mouse.set_profile(self._profile + 1)
         self.preview_name.setText(
             mode_name(self._mode_key) if self._mode_key is not None else "Unknown effect"
         )
@@ -430,6 +448,7 @@ class LightingPage(QWidget):
         self._drafts.pop(self._profile, None)
         if isinstance(result, DeviceState):
             self.service.publish(result)
+        self.apply_button.flash_success()
         self.message.emit("success", "Lighting was written and verified.")
 
     def _revert(self) -> None:
@@ -450,7 +469,8 @@ class LightingPage(QWidget):
         self._set_editor_enabled(False)
         self.effect_description.setText("Connect the mouse and press Refresh to read its lighting.")
         self.effect_tag.hide()
-        self.orb.set_state((0, 0, 0), None, 0, 0, enabled=False)
+        self.preview_mouse.set_lighting((0, 0, 0), None, 0, 0, enabled=False)
+        self.preview_mouse.set_profile(self._profile + 1)
         self.preview_name.setText("Lighting unavailable")
         self.preview_hex.setText("#------")
         self.preview_detail.setText("No device")

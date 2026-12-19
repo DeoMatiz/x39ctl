@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -27,6 +27,7 @@ from .page_lighting import LightingPage
 from .page_macros import MacrosPage
 from .page_overview import OverviewPage
 from .page_presets import PresetsPage
+from .painters import glyph_icon
 from .service import DeviceService, DeviceState
 from .widgets import InfoBanner, StatusPill, make_button, make_label
 
@@ -39,6 +40,15 @@ _NAV_ITEMS: tuple[tuple[str, str], ...] = (
     ("Presets && backups", "Snapshots and automatic backups"),
     ("Settings && about", "Device details and links"),
 )
+
+#: Line icon drawn for each sidebar entry.
+_NAV_ICONS: tuple[str, ...] = ("overview", "dpi", "lighting", "macros", "presets", "settings")
+
+#: Section caption inserted above the given page index.
+_NAV_SECTIONS: dict[int, str] = {0: "DEVICE", 4: "TOOLS"}
+
+#: Page index of the macros page (opened when a mouse button is clicked).
+_MACROS_INDEX = 3
 
 #: Page index of the presets page (reloaded when it is opened).
 _PRESETS_INDEX = 4
@@ -159,6 +169,7 @@ class MainWindow(QMainWindow):
             page.message.connect(self._show_banner)
         self.overview.refreshRequested.connect(self.refresh)
         self.overview.backupRequested.connect(self.presets_page.backup_everything)
+        self.overview.mouse_view.buttonActivated.connect(self._open_binding)
         self.about_page.dryRunToggled.connect(self._set_dry_run)
         self.about_page.set_dry_run(dry_run)
 
@@ -176,10 +187,10 @@ class MainWindow(QMainWindow):
     def _build_sidebar(self) -> QFrame:
         sidebar = QFrame()
         sidebar.setObjectName("Sidebar")
-        sidebar.setFixedWidth(228)
+        sidebar.setFixedWidth(236)
         layout = QVBoxLayout(sidebar)
-        layout.setContentsMargins(18, 20, 18, 16)
-        layout.setSpacing(6)
+        layout.setContentsMargins(16, 22, 16, 16)
+        layout.setSpacing(5)
 
         brand_row = QHBoxLayout()
         brand_row.setContentsMargins(2, 0, 2, 0)
@@ -193,15 +204,22 @@ class MainWindow(QMainWindow):
         subtitle = make_label("X-39 PRO CONTROL", "brand-sub")
         subtitle.setContentsMargins(3, 0, 0, 0)
         layout.addWidget(subtitle)
-        layout.addSpacing(20)
+        layout.addSpacing(16)
 
         self._nav_group = QButtonGroup(self)
         self._nav_group.setExclusive(True)
         self._nav_buttons: list[QPushButton] = []
         for index, (title, tooltip) in enumerate(_NAV_ITEMS):
+            caption = _NAV_SECTIONS.get(index)
+            if caption is not None:
+                section = make_label(caption, "brand-sub")
+                section.setContentsMargins(6, 10 if index else 0, 0, 4)
+                layout.addWidget(section)
             button = make_button(title, tooltip=tooltip)
             button.setProperty("nav", True)
             button.setCheckable(True)
+            button.setIcon(glyph_icon(_NAV_ICONS[index]))
+            button.setIconSize(QSize(18, 18))
             button.clicked.connect(lambda _checked=False, value=index: self.navigate(value))
             self._nav_group.addButton(button, index)
             self._nav_buttons.append(button)
@@ -234,6 +252,12 @@ class MainWindow(QMainWindow):
             button.setChecked(True)
         if index == _PRESETS_INDEX:
             self.presets_page.reload()
+
+    def _open_binding(self, token: str) -> None:
+        """Jump from a mouse render button to its macro binding editor."""
+        self.overview.mouse_view.set_active_button(token)
+        self.navigate(_MACROS_INDEX)
+        self.macros_page.select_button(token)
 
     # -- banner ------------------------------------------------------------
     def _show_banner(self, kind: str, text: str) -> None:
