@@ -4,6 +4,21 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-19
+
+### Fixed
+
+- Physical button addressing now covers the whole map: the old `1..6` model edited only the
+  six main entries, so binding "button 5" overwrote the `8A` DPI/extra main entry and killed
+  DPI switching while the side button printed `5` kept emitting keyboard `5`. Side buttons
+  are now `side:1..12` (canonical IDs `7..18`), extra buttons `extra:1..2` (`19..20`), and
+  main `main:1..6` (`1..6`); `s5` reaches the printed-`5` side entry at payload offset 106.
+- Extra button entries use the correct map offsets `154`/`158` instead of `150`.
+- Macro serialization matches the vendor framing: `06 01 00` after every four events and a
+  final `06 01 00` trailer (two trailers when the length is a multiple of four).
+- Automatic backups taken back-to-back no longer overwrite each other when Windows reports
+  the same timestamp; the filename gets a numeric suffix instead.
+
 ## [0.3.0] - 2026-12-18
 
 ### Added
@@ -32,16 +47,6 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `docs/protocol.md` documents report `04` reads/writes, button map layout, macro slot
   addresses, event framing and the rebuilt Apply sequence.
 - GUI now has six tabs; Presets & backups and Settings & about moved one position right.
-
-### Fixed
-
-- Physical button addressing now covers the whole map: the old `1..6` model edited only the
-  six main entries, so binding "button 5" overwrote the `8A` DPI/extra main entry and killed
-  DPI switching while the side button printed `5` kept emitting keyboard `5`. Side buttons
-  are now `side:1..12` (canonical IDs `7..18`), extra buttons `extra:1..2` (`19..20`), and
-  main `main:1..6` (`1..6`); `s5` reaches the printed-`5` side entry at payload offset 106.
-- Macro serialization matches the vendor framing: `06 01 00` after every four events and a
-  final `06 01 00` trailer (two trailers when the length is a multiple of four).
 
 ### Planned
 
@@ -91,7 +96,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Protocol documentation and Linux udev instructions.
 - Unit tests with an in-memory fake transport; CI on Linux, Windows and macOS.
 
-[Unreleased]: https://github.com/DeoMatiz/x39ctl/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/DeoMatiz/x39ctl/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/DeoMatiz/x39ctl/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/DeoMatiz/x39ctl/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/DeoMatiz/x39ctl/releases/tag/v0.2.0
 [0.1.0]: https://github.com/DeoMatiz/x39ctl/releases/tag/v0.1.0
