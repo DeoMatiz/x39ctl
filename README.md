@@ -92,12 +92,19 @@ x39ctl preset apply my-mouse.json
 
 x39ctl macro list                          # slots and current button bindings
 x39ctl macro set 3 1:1:0 1:1:1             # program slot 3 with two raw events
-x39ctl macro bind 5 3 --loops 2            # button 5 runs slot 3 twice, applies
-x39ctl macro set 4 --from-msmacro combo.MSMACRO --bind 6
-x39ctl macro unbind 5                      # restore button 5 factory function
+x39ctl macro bind s5 3 --loops 2           # the side button printed 5 runs slot 3 twice
+x39ctl macro set 4 --from-msmacro combo.MSMACRO --bind s5
+x39ctl macro unbind s5                     # restore that side button's factory function
 x39ctl macro apply                         # re-send maps, lighting and macros
 x39ctl macro backup                        # JSON with all maps and slots
 ```
+
+Every map entry can be addressed by token: `main:1`/`m1` … `main:6`/`m6` (left, right,
+middle, DPI, extra), `side:1`/`s1` … `side:12`/`s12` (buttons printed `1..9`, `0`, `+`, `-`)
+and `extra:1`/`e1`, `extra:2`/`e2`. Canonical IDs `1..20` work too (`7..18` are the side
+buttons, so `11` is the side button printed `5`). The side button printed `5` is `s5`
+(`side:5`, payload offset 106) — **not** main `5` (`m5`), which is the separate `8A` entry
+(DPI-related) that must stay intact. See [docs/protocol.md](docs/protocol.md#profile-maps).
 
 `x39ctl --dry-run <command>` reads the device but only logs writes. `--json` is available
 on `info`, `dpi list/get`, `led list/get`, `preset show` and every `macro` subcommand for
@@ -147,7 +154,7 @@ x39ctl --dry-run gui    # inspect the mouse without writing anything
 | **Overview** | Live snapshot: active profile, current DPI, lighting summary, a DPI chart and a table of all five profiles. One-click full backup. |
 | **DPI stages** | Edit X/Y DPI and link flags for all five stages, choose the active stage, and apply only what changed. |
 | **Lighting** | Per-profile effect picker (including experimental effects), colour field with palette, brightness/speed sliders and an animated preview. |
-| **Macros & buttons** | Edit the 20 hardware macro slots as raw `MAP:LO:HI` events, import vendor `.MSMACRO` files, bind any of the six buttons to a slot with a repeat count, restore factory functions, apply and back up. |
+| **Macros & buttons** | Edit the 20 hardware macro slots as raw `MAP:LO:HI` events, import vendor `.MSMACRO` files, bind any of the 20 physical button entries (6 main, 12 side, 2 extra) to a slot with a repeat count, restore factory functions, apply and back up. |
 | **Presets & backups** | Save presets, browse automatic backups, restore a DPI block, a lighting record or a full preset. |
 | **Settings & about** | Device details, dry-run switch, backup folder, version and useful links. |
 

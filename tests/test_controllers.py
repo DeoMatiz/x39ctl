@@ -9,6 +9,8 @@ from x39ctl.errors import VerificationError
 from x39ctl.led import LedController
 from x39ctl.macro import (
     DEFAULT_BUTTON_ENTRIES,
+    DEFAULT_EXTRA_ENTRIES,
+    DEFAULT_SIDE_ENTRIES,
     MACRO_PAYLOAD_SIZE,
     MacroEvent,
     macro_slot_address,
@@ -206,6 +208,34 @@ def test_macro_apply_only_writes_used_slots(macros: MacroController, transport) 
     assert slots == [(macro_slot_address(5), 1024)]
 
 
+def test_macro_bind_side_button_keeps_main_entries(macros: MacroController, transport) -> None:
+    button_map = macros.bind("s5", 2, loops=3)
+    assert button_map.entry("s5") == bytes((0x91, 1, 3, 0))
+    assert button_map.entry("m5") == bytes((0x8A, 0, 0, 0))
+    assert macros.get_map().binding_at("side:5").label == "macro slot 2, loops 3"
+    assert macros.get_map().binding_at("m5").kind == "function"
+
+    info = macros.get_all()
+    assert info.slot_usage()[2] == ((0, 11),)
+    used_by = info.to_dict()["slots"][1]["used_by"]
+    assert used_by[0]["button"] == 11
+    assert used_by[0]["button_name"] == "side 5"
+    assert used_by[0]["button_short"] == "s5"
+
+    restored = macros.unbind("s5")
+    assert restored.entry("s5") == DEFAULT_SIDE_ENTRIES[4] == bytes((0x90, 0, 0x22, 0))
+    assert restored.entry("m5") == bytes((0x8A, 0, 0, 0))
+    assert restored.binding_at("s5").kind == "function"
+
+
+def test_macro_bind_extra_button(macros: MacroController) -> None:
+    macros.bind("e1", 4)
+    assert macros.get_map().entry("e1") == bytes((0x91, 3, 1, 0))
+    assert macros.get_map().binding_at("e2").kind == "function"
+    macros.unbind("extra:1")
+    assert macros.get_map().entry("e1") == DEFAULT_EXTRA_ENTRIES[0]
+
+
 def test_macro_bind_without_apply_only_writes_one_map(macros: MacroController, transport) -> None:
     transport.report04_writes.clear()
     macros.bind(2, 1, apply=False)
@@ -235,6 +265,14 @@ def test_macro_bind_profile(macros: MacroController) -> None:
 def test_macro_validation(macros: MacroController) -> None:
     with pytest.raises(ValueError):
         macros.bind(0, 1)
+    with pytest.raises(ValueError):
+        macros.bind(21, 1)
+    with pytest.raises(ValueError):
+        macros.bind("s13", 1)
+    with pytest.raises(ValueError):
+        macros.bind("bogus", 1)
+    with pytest.raises(ValueError):
+        macros.unbind("main:0")
     with pytest.raises(ValueError):
         macros.bind(1, 21)
     with pytest.raises(ValueError):

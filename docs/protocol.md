@@ -247,24 +247,62 @@ write a hardcoded map).
 Map address = `PROFILE_ADDRESSES[profile]`; the 175-byte payload starts with a 4-byte
 profile header (`05 00 01 00`, `05 00 04 00`, `05 00 02 00`, `05 00 03 00`, `05 00 04 00`
 for profiles 0..4), contains DPI-like records at payload `4..33`, `06 00` at payload `64`,
-and a table of 4-byte button entries starting at payload `66` (report offset `74`).
+and an array of 4-byte button entries starting at payload `66` (report offset `74`).
 
-Physical buttons 1..6 are the first six entries (`payload[66 + 4*i]`, `i = 0..5`):
+The array is split into three groups plus fixed vendor bytes (confirmed by the vendor
+serializer at `0x4512b0` and the live factory map):
+
+| Payload offset | Size | Meaning |
+|---|---|---|
+| `66..89` | 6 × 4 | main buttons 1..6 (left, right, middle, DPI function, `8A`, `89`) |
+| `90..137` | 12 × 4 | side buttons 1..12, factory `90 00 <usage> 00` |
+| `138..141` | 4 | fixed `8d 00 00 00` |
+| `142..153` | 12 | zero padding |
+| `154..161` | 2 × 4 | extra buttons 1..2 (`8b 00 00 00`, `8c 00 00 00`) |
+| `162..165` | 4 | fixed `ff ff ff ff` |
+| `166..174` | 9 | zero padding |
+
+`x39ctl` addresses every entry with a canonical ID `1..20` or a group token
+(case-insensitive, optional separator `:`, `_`, `-` or space):
+
+| Canonical ID | Token examples | Physical button | Entry offset |
+|---|---|---|---|
+| `1..6` | `main:1`/`m1` … `main:6`/`m6` | main buttons 1..6 | `66 + 4*(n-1)` |
+| `7..18` | `side:1`/`s1` … `side:12`/`s12` | side buttons 1..12 | `90 + 4*(n-1)` |
+| `19..20` | `extra:1`/`e1`, `extra:2`/`e2` | extra buttons 1..2 | `154 + 4*(n-1)` |
+
+The side buttons are the printed numeric key cluster: `side:5` (`s5`) is the button
+printed **5** at payload offset `106` (`90 00 22 00`), *not* main button 5
+(`main:5`/`m5`, offset `82`, factory `8a 00 00 00`). Older `x39ctl` releases treated `5`
+as main button 5 and overwrote its `8a` entry (killing the DPI function) while the printed
+`5` side button kept emitting keyboard `5`.
+
+Factory entries (profiles 1..4; profile 0's header differs only in bytes `0..3`):
+
+- main 1..6: `81 00 00 00`, `82 00 00 00`, `83 00 00 00`, `99 81 03 0a`, `8a 00 00 00`,
+  `89 00 00 00`;
+- side 1..12: `90 00 1e 00` … `90 00 27 00` (keyboard usages `1E..27` = keys `1..9, 0`),
+  then `90 00 57 00` and `90 00 56 00` (keypad `+` / `-`);
+- extra 1..2: `8b 00 00 00`, `8c 00 00 00`.
+
+Entry encodings:
 
 | Entry | Meaning |
 |---|---|
-| `81 00 00 00` | left click (button 1) |
-| `82 00 00 00` | right click (button 2) — see the safety note |
-| `83 00 00 00` | middle click (button 3) |
-| `99 81 03 0a` | DPI function (button 4) |
-| `8a 00 00 00` / `89 00 00 00` | extra buttons 5 / 6 |
+| `81 00 00 00` | left click (main 1) |
+| `82 00 00 00` | right click (main 2) — see the safety note |
+| `83 00 00 00` | middle click (main 3) |
+| `99 81 03 0a` | DPI function (main 4) |
+| `8a`/`89`/`8b`/`8c`/`8d` | vendor extra functions (DPI/profile buttons; names not fully confirmed) |
+| `90 00 <usage> 00` | single keyboard key (HID usage, e.g. `1e` = key `1`, `22` = key `5`) |
 | `91 <slot> <loops> 00` | run macro `slot` (0-based, 0..19) `loops` times (1..255) |
-| other leading bytes (`0x90`, `0x8b`, `0x8c`, `0x8d`, …) | keyboard / media / DPI functions |
 | `91 <slot> <flags> <flags>` with `flags` = `0x40`/`0x80` / `0xFF` | repeat-flag variants; opaque, preserved verbatim |
 
-The factory entries for buttons 1..6 in profiles 1..4 are `81 00 00 00`, `82 00 00 00`,
-`83 00 00 00`, `99 81 03 0a`, `8a 00 00 00`, `89 00 00 00`. Unbinding restores the factory
-entry for that button rather than writing a disabled value.
+The vendor function table at `0x4ab960` maps logical function codes to these leading bytes
+(`1`→`81`, `2`→`82`, `3`→`83`, `4`→`85`, `5`→`84`, `0x0d`→`30`, `0x30`/`0x31`→`8a`/`89`,
+`0x34`/`0x35`→`8b`/`8c`, `0x3b`→`8d`, `0x3d`→`86`, `0x3e`→`87`, `0x99`→`99 81 03 0a`,
+`6`→`90` + usage, `0xc8`→`91` + slot/loops, `0x1fe`→`9d`). Unbinding restores the factory
+entry for that specific physical button rather than writing a disabled value.
 
 ### Macro slots
 
@@ -277,8 +315,10 @@ address(slot) = 0x0478 + 0xC8 * slot      (0x0478 .. 0x1350)
 A slot holds a 200-byte payload of 3-byte event triples `(map, data_lo, data_hi)`:
 
 - `01 01 00` / `01 01 01` — left button down / up in captured tests (Map 1);
-- the vendor writes the marker `06 01 00` after every group of four triples and as the final
-  trailer; an empty (cleared) macro is `06 01 00` followed by zeros;
+- the vendor writes the marker `06 01 00` after every group of four triples and always adds
+  a final `06 01 00` trailer (so a macro whose length is a multiple of four ends with two
+  markers; the capture shows four wheel events followed by `06 01 00 06 01 00`);
+  an empty (cleared) macro is `06 01 00` followed by zeros;
 - all-`0xFF` means "never programmed"; `x39ctl` treats it as an empty slot and writes
   `06 01 00` + zeros to clear;
 - a payload is "raw" when it contains a Map-6 triple other than the trailer; in that mode
@@ -286,7 +326,7 @@ A slot holds a 200-byte payload of 3-byte event triples `(map, data_lo, data_hi)
 
 Importing a vendor `.MSMACRO` file (`Map_i`, `DataL_i`, `DataH_i` keys; its `Count` field is
 unreliable) gives logical events without trailers; `x39ctl` serializes them into groups of
-four events with `06 01 00` separators. A macro whose only event is `(6, 1, 0)` is
+four events with `06 01 00` separators plus a final `06 01 00` trailer. A macro whose only event is `(6, 1, 0)` is
 indistinguishable from an empty slot — raw bytes stay available for exact copies.
 
 ### Apply sequence
@@ -310,8 +350,9 @@ out of range can freeze the mouse until it is re-plugged.
 The profile block at `0x40`/`0x100`/... also contains button assignments and the DPI block
 shares bytes with the map payload. Writing the wrong address or a hardcoded `0x82` value can
 disable a button until the correct value is restored. `x39ctl` always reads a map back and
-modifies only the four bytes of the selected button entry, rejects `0x82` for button 1, and
-restores the factory entry on unbind. During research, an early prototype wrote `0x82` to the
+modifies only the four bytes of the selected button entry, rejects `0x82` for main button 1
+(left click, canonical ID 1) only, and restores the factory entry of the exact physical
+button on unbind. During research, an early prototype wrote `0x82` to the
 left-button entry and broke the left button; the value `0x81` restored it. Keep a known-good
 backup (`x39ctl macro backup`).
 

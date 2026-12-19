@@ -84,13 +84,13 @@ with Mouse() as mouse:
     macros = mouse.macros
 
     info = macros.get_all()  # active profile, 5 maps, 20 slots
-    print(info.button_map(1).binding_at(5).label)
+    print(info.button_map(1).binding_at("s5").label)  # "key 5" at the factory
 
     events = [MacroEvent(1, 1, 0), MacroEvent(1, 1, 1)]  # map, data_lo, data_hi
     macros.set_slot(3, events)  # writes slot 3 and verifies the read-back
     macros.clear_slot(3)
-    macros.bind(5, 3, loops=2)  # profile button 5 runs slot 3 twice, then applies
-    macros.unbind(5)  # restore the factory function of button 5
+    macros.bind("s5", 3, loops=2)  # the side button printed 5 runs slot 3 twice
+    macros.unbind("s5")  # restore the factory function of that side button
 
     macros.apply()  # re-send the vendor Apply sequence
     path = macros.backup()  # JSON with all maps and slots
@@ -99,10 +99,24 @@ with Mouse() as mouse:
     imported = load_msmacro("combo.MSMACRO")  # vendor .MSMACRO file -> events
 ```
 
-Slots are `1..20`, buttons `1..6` (1 = left click, 2 = right, 3 = middle). Events are raw
-3-byte triples `(map, data_lo, data_hi)`; the wire encoding of logical key names is not
-confirmed, so the raw triples and the vendor `.MSMACRO` importer are the stable interfaces.
-A slot read as all-`0xFF` was never programmed and is reported as empty.
+Slots are `1..20`. Every physical button entry of a map can be addressed with a canonical
+ID or a token (see `parse_button()`):
+
+| Canonical ID | Token | Physical button |
+|---|---|---|
+| `1..6` | `main:1`/`m1` … `main:6`/`m6` | main buttons: 1 left, 2 right, 3 middle, 4 DPI, 5/6 extra |
+| `7..18` | `side:1`/`s1` … `side:12`/`s12` | side keypad buttons printed `1..9, 0, +, -` |
+| `19..20` | `extra:1`/`e1`, `extra:2`/`e2` | extra buttons (`8B`/`8C` factory entries) |
+
+`parse_button("s5")` returns a `ButtonRef(id=11, group="side", number=5, offset=106)`; its
+`.name` is `"side 5"` and `.short` is `"s5"`. Main button 5 (`"m5"`, canonical ID 5) is a
+different entry at offset 82 (factory `8A 00 00 00`, the DPI-related main entry) and must
+not be used to reach the side button printed `5`. `unbind()` restores the factory entry of
+the exact physical button addressed.
+
+Events are raw 3-byte triples `(map, data_lo, data_hi)`; the wire encoding of logical key
+names is not confirmed, so the raw triples and the vendor `.MSMACRO` importer are the stable
+interfaces. A slot read as all-`0xFF` was never programmed and is reported as empty.
 
 `bind()` and `unbind()` send the full Apply sequence by default (`apply=True`) so the new
 binding is active immediately; pass `apply=False` to write only the map. `set_slot()` and
@@ -112,6 +126,11 @@ mismatches raise `VerificationError`.
 
 `MacroInfo` exposes `active_profile`, `maps` (five `ButtonMap` objects), `slots` (twenty
 `MacroBlock` objects), `button_map(profile)`, `slot(slot)`, `slot_usage()` and `to_dict()`.
+`ButtonMap.bindings` lists all twenty physical buttons; each `ButtonBinding` exposes
+`button` (canonical ID), `button_name` (`"side 5"`), `short` (`"s5"`), `label`,
+`is_default`, `kind`, `raw`, `slot` and `loops`. `slot_usage()` maps a slot to
+`(profile, button_id)` pairs; `to_dict()` adds `button_name`/`button_short` to each
+`used_by` entry.
 
 ## Presets
 

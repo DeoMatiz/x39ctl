@@ -11,8 +11,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Hardware macros: read/write all 20 macro slots (report `04`, 1024-byte packets), raw
   3-byte `MAP:LO:HI` event triples, vendor `06 01 00` framing handled automatically.
 - Vendor `.MSMACRO` import (`x39ctl macro set --from-msmacro FILE`, `load_msmacro()`).
-- Per-profile button maps: read-modify-write of the six physical button entries; bind any
-  button to a macro slot with a repeat count and restore the factory function on unbind.
+- Per-profile button maps: read-modify-write of every physical button entry (6 main, 12 side
+  keypad buttons, 2 extra); bind any button to a macro slot with a repeat count and restore
+  that button's factory function on unbind. Buttons are addressed by `main:N`/`side:N`/`extra:N`
+  tokens or canonical IDs `1..20`.
 - Full vendor Apply sequence (system + lighting readback, five maps, commits, used macro
   slots) used by `bind`, `unbind`, `apply` and `restore`.
 - `x39ctl macro` CLI (`list`, `show`, `set`, `clear`, `bind`, `unbind`, `apply`, `backup`,
@@ -30,6 +32,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `docs/protocol.md` documents report `04` reads/writes, button map layout, macro slot
   addresses, event framing and the rebuilt Apply sequence.
 - GUI now has six tabs; Presets & backups and Settings & about moved one position right.
+
+### Fixed
+
+- Physical button addressing now covers the whole map: the old `1..6` model edited only the
+  six main entries, so binding "button 5" overwrote the `8A` DPI/extra main entry and killed
+  DPI switching while the side button printed `5` kept emitting keyboard `5`. Side buttons
+  are now `side:1..12` (canonical IDs `7..18`), extra buttons `extra:1..2` (`19..20`), and
+  main `main:1..6` (`1..6`); `s5` reaches the printed-`5` side entry at payload offset 106.
+- Macro serialization matches the vendor framing: `06 01 00` after every four events and a
+  final `06 01 00` trailer (two trailers when the length is a multiple of four).
 
 ### Planned
 

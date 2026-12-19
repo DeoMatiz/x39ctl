@@ -7,9 +7,15 @@ little-endian.
 Wire layout summary
 -------------------
 * A profile button map is a 175-byte (``0xAF``) payload stored at
-  :data:`PROFILE_ADDRESSES`. The four-byte entry for physical button *b*
-  (1..6) lives at payload offset ``66 + 4 * (b - 1)``. Bytes outside the
-  button table are preserved by read-modify-write.
+  :data:`PROFILE_ADDRESSES`. It holds three groups of 4-byte button entries:
+  the six main buttons at payload offset ``66 + 4 * (n - 1)``, the twelve side
+  buttons at ``90 + 4 * (n - 1)`` and the two extra buttons at
+  ``154 + 4 * (n - 1)``. Bytes outside those entries are preserved by
+  read-modify-write.
+* Buttons are addressed by a canonical ID ``1..20`` (main 1..6 = 1..6,
+  side 1..12 = 7..18, extra 1..2 = 19..20) or by an explicit token such as
+  ``"main:5"`` / ``"m5"``, ``"side:5"`` / ``"s5"`` or ``"extra:1"`` / ``"e1"``.
+  See :func:`parse_button`.
 * A macro slot is a 200-byte (``0xC8``) payload stored at
   :func:`macro_slot_address` (slots 1..20). It contains a sequence of 3-byte
   events ``(map, data_lo, data_hi)``. An unprogrammed slot reads back as 200
@@ -37,8 +43,16 @@ MACRO_PAYLOAD_SIZE: Final = 0xC8
 MACRO_SLOT_SIZE: Final = 0xC8
 
 BUTTON_MAP_SIZE: Final = 0xAF
-BUTTON_TABLE_OFFSET: Final = 66
-BUTTON_COUNT: Final = 6
+MAIN_BUTTON_COUNT: Final = 6
+SIDE_BUTTON_COUNT: Final = 12
+EXTRA_BUTTON_COUNT: Final = 2
+BUTTON_COUNT: Final = MAIN_BUTTON_COUNT + SIDE_BUTTON_COUNT + EXTRA_BUTTON_COUNT
+
+MAIN_TABLE_OFFSET: Final = 66
+SIDE_TABLE_OFFSET: Final = 90
+EXTRA_TABLE_OFFSET: Final = 154
+#: Backwards-compatible alias for the start of the main-button table.
+BUTTON_TABLE_OFFSET: Final = MAIN_TABLE_OFFSET
 
 MACRO_MARKER: Final = 0x91
 MACRO_REPEAT_DOWN: Final = 0x40
@@ -48,8 +62,8 @@ MACRO_UNPROGRAMMED: Final = 0xFF
 #: Vendor separator/terminator inserted after every four events.
 MACRO_TRAILER: Final = bytes((0x06, 0x01, 0x00))
 
-#: Factory function entries for physical buttons 1..6 (seen on profiles 1..4).
-DEFAULT_BUTTON_ENTRIES: Final[tuple[bytes, ...]] = (
+#: Factory entries of the six main buttons (seen on profiles 1..4).
+DEFAULT_MAIN_ENTRIES: Final[tuple[bytes, ...]] = (
     bytes((0x81, 0x00, 0x00, 0x00)),
     bytes((0x82, 0x00, 0x00, 0x00)),
     bytes((0x83, 0x00, 0x00, 0x00)),
@@ -58,14 +72,55 @@ DEFAULT_BUTTON_ENTRIES: Final[tuple[bytes, ...]] = (
     bytes((0x89, 0x00, 0x00, 0x00)),
 )
 
+#: Keyboard usages the twelve side buttons emit at the factory: numeric 1..9,
+#: 0, then keypad + and keypad -.
+DEFAULT_SIDE_USAGES: Final[tuple[int, ...]] = (
+    0x1E,
+    0x1F,
+    0x20,
+    0x21,
+    0x22,
+    0x23,
+    0x24,
+    0x25,
+    0x26,
+    0x27,
+    0x57,
+    0x56,
+)
+DEFAULT_SIDE_ENTRIES: Final[tuple[bytes, ...]] = tuple(
+    bytes((0x90, 0x00, usage, 0x00)) for usage in DEFAULT_SIDE_USAGES
+)
+
+#: Factory entries of the two extra buttons (profile button indices 40/41).
+DEFAULT_EXTRA_ENTRIES: Final[tuple[bytes, ...]] = (
+    bytes((0x8B, 0x00, 0x00, 0x00)),
+    bytes((0x8C, 0x00, 0x00, 0x00)),
+)
+
+#: Factory entries indexed by canonical button ID - 1 (main, side, extra).
+DEFAULT_BUTTON_ENTRIES: Final[tuple[bytes, ...]] = (
+    DEFAULT_MAIN_ENTRIES + DEFAULT_SIDE_ENTRIES + DEFAULT_EXTRA_ENTRIES
+)
+
+#: Friendly names for keyboard usages emitted by single-key entries (``90 00 u 00``).
+SINGLE_KEY_USAGE_NAMES: Final[dict[int, str]] = {
+    **{0x1E + index: str((index + 1) % 10) for index in range(10)},
+    0x57: "keypad +",
+    0x56: "keypad -",
+}
+
 #: Friendly names for the default (non-macro) button functions.
 BUTTON_FUNCTION_NAMES: Final[dict[int, str]] = {
     0x81: "left click",
     0x82: "right click",
     0x83: "middle click",
-    0x89: "button 6 function",
-    0x8A: "button 5 function",
     0x99: "DPI function",
+    0x8A: "factory function 0x8A",
+    0x89: "factory function 0x89",
+    0x8B: "factory function 0x8B",
+    0x8C: "factory function 0x8C",
+    0x8D: "factory function 0x8D",
 }
 
 #: Tentative event categories (wire semantics are not fully confirmed yet).
@@ -86,18 +141,110 @@ EVENT_HINTS: Final[dict[int, str]] = {
 # --------------------------------------------------------------------------- #
 # Validation / addresses
 # --------------------------------------------------------------------------- #
+@dataclass(frozen=True, slots=True)
+class ButtonRef:
+    """Resolved physical button: canonical ID, group, number and map offset."""
+
+    id: int
+    group: str
+    number: int
+    offset: int
+
+    @property
+    def name(self) -> str:
+        """Human-readable name, e.g. ``"side 5"``."""
+        return f"{self.group} {self.number}"
+
+    @property
+    def short(self) -> str:
+        """Compact token, e.g. ``"s5"``."""
+        return f"{self.group[0]}{self.number}"
+
+    @property
+    def default_entry(self) -> bytes:
+        return DEFAULT_BUTTON_ENTRIES[self.id - 1]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "group": self.group,
+            "number": self.number,
+            "name": self.name,
+            "offset": self.offset,
+        }
+
+
+#: Accepted by every button-taking API: canonical ID (1..20), token string or
+#: an already resolved :class:`ButtonRef`.
+ButtonLike = int | str | ButtonRef
+
+_BUTTON_ERROR: Final = (
+    "button must be main 1..6 (m1..m6), side 1..12 (s1..s12), extra 1..2 (e1..e2), "
+    "or a canonical ID 1..20, got {button}"
+)
+_BUTTON_TOKEN = re.compile(r"(main|m|side|s|extra|e)[\s:_-]*(\d+)")
+
+
+def _resolve_button_id(button_id: int) -> ButtonRef:
+    if not 1 <= button_id <= BUTTON_COUNT:
+        raise ValueError(_BUTTON_ERROR.format(button=repr(button_id)))
+    if button_id <= MAIN_BUTTON_COUNT:
+        number = button_id
+        group, offset = "main", MAIN_TABLE_OFFSET + 4 * (number - 1)
+    elif button_id <= MAIN_BUTTON_COUNT + SIDE_BUTTON_COUNT:
+        number = button_id - MAIN_BUTTON_COUNT
+        group, offset = "side", SIDE_TABLE_OFFSET + 4 * (number - 1)
+    else:
+        number = button_id - MAIN_BUTTON_COUNT - SIDE_BUTTON_COUNT
+        group, offset = "extra", EXTRA_TABLE_OFFSET + 4 * (number - 1)
+    return ButtonRef(button_id, group, number, offset)
+
+
+def parse_button(button: ButtonLike) -> ButtonRef:
+    """Resolve a button given as canonical ID (1..20) or as a group token.
+
+    Canonical IDs are ``1..6`` = main 1..6, ``7..18`` = side 1..12 and
+    ``19..20`` = extra 1..2. Tokens are ``main:N`` / ``mN``, ``side:N`` /
+    ``sN`` and ``extra:N`` / ``eN`` (case-insensitive, optional separator).
+    """
+    if isinstance(button, ButtonRef):
+        return _resolve_button_id(button.id)
+    if isinstance(button, bool):
+        raise ValueError(_BUTTON_ERROR.format(button=repr(button)))
+    if isinstance(button, int):
+        return _resolve_button_id(button)
+    if isinstance(button, str):
+        text = button.strip().lower()
+        if text.isdigit():
+            return _resolve_button_id(int(text))
+        match = _BUTTON_TOKEN.fullmatch(text)
+        if match is not None:
+            prefix = match.group(1)[0]
+            number = int(match.group(2))
+            if prefix == "m":
+                return _resolve_group("main", number, MAIN_BUTTON_COUNT, 0)
+            if prefix == "s":
+                return _resolve_group("side", number, SIDE_BUTTON_COUNT, MAIN_BUTTON_COUNT)
+            return _resolve_group("extra", number, EXTRA_BUTTON_COUNT, MAIN_BUTTON_COUNT + SIDE_BUTTON_COUNT)
+    raise ValueError(_BUTTON_ERROR.format(button=repr(button)))
+
+
+def _resolve_group(group: str, number: int, count: int, id_base: int) -> ButtonRef:
+    if not 1 <= number <= count:
+        raise ValueError(_BUTTON_ERROR.format(button=f"{group}:{number}"))
+    return _resolve_button_id(id_base + number)
+
+
+def validate_button(button: ButtonLike) -> int:
+    """Validate a physical button and return its canonical ID (1..20)."""
+    return parse_button(button).id
+
+
 def validate_slot(slot: int) -> int:
     """Validate a 1-based macro slot index (1..20)."""
     if not isinstance(slot, int) or isinstance(slot, bool) or not 1 <= slot <= MACRO_SLOT_COUNT:
         raise ValueError(f"macro slot must be 1..{MACRO_SLOT_COUNT}, got {slot!r}")
     return slot
-
-
-def validate_button(button: int) -> int:
-    """Validate a 1-based physical button index (1..6)."""
-    if not isinstance(button, int) or isinstance(button, bool) or not 1 <= button <= BUTTON_COUNT:
-        raise ValueError(f"button must be 1..{BUTTON_COUNT}, got {button!r}")
-    return button
 
 
 def validate_loops(loops: int) -> int:
@@ -197,8 +344,11 @@ def _has_explicit_map6(data: bytes) -> bool:
 def serialize_macro_events(events: Iterable[MacroEvent]) -> bytes:
     """Encode events into a 200-byte macro payload.
 
-    The vendor tool groups events in chunks of four and appends ``06 01 00``
-    after each chunk plus a final trailer. When any event uses Map 6
+    The vendor tool groups events in chunks of four, appends ``06 01 00``
+    after each chunk and always terminates the macro with another
+    ``06 01 00``. A macro whose length is a multiple of four therefore ends
+    with two trailers (verified against the vendor capture: four wheel events
+    followed by ``06 01 00 06 01 00``). When any event uses Map 6
     (keyboard/delay), the events are copied as raw triples with no trailers.
     """
     items = tuple(events)
@@ -217,8 +367,7 @@ def serialize_macro_events(events: Iterable[MacroEvent]) -> bytes:
             out += event.to_bytes()
             if (index + 1) % 4 == 0:
                 out += MACRO_TRAILER
-        if len(items) % 4 != 0:
-            out += MACRO_TRAILER
+        out += MACRO_TRAILER
     if len(out) > MACRO_PAYLOAD_SIZE:
         raise ValueError(f"macro is too long: {len(out)} bytes, device slot holds {MACRO_PAYLOAD_SIZE} bytes")
     out += bytes(MACRO_PAYLOAD_SIZE - len(out))
@@ -312,18 +461,33 @@ class ButtonBinding:
     repeat_flag: int | None = None
 
     @classmethod
-    def from_entry(cls, button: int, entry: bytes) -> ButtonBinding:
-        validate_button(button)
+    def from_entry(cls, button: ButtonLike, entry: bytes) -> ButtonBinding:
+        ref = parse_button(button)
         entry = bytes(entry)
         if len(entry) != 4:
             raise ValueError(f"button entry must be 4 bytes, got {len(entry)}")
         if entry[0] == MACRO_MARKER:
             if entry[1] in (MACRO_REPEAT_DOWN, MACRO_REPEAT_UNTIL) and entry[2:] == b"\xff\xff":
-                return cls(button, entry, "opaque", repeat_flag=entry[1])
+                return cls(ref.id, entry, "opaque", repeat_flag=entry[1])
             if entry[1] < MACRO_SLOT_COUNT and entry[2] >= 1 and entry[3] == 0:
-                return cls(button, entry, "macro", macro=MacroBinding(entry[1] + 1, entry[2]))
-            return cls(button, entry, "opaque")
-        return cls(button, entry, "function", function=entry[0])
+                return cls(ref.id, entry, "macro", macro=MacroBinding(entry[1] + 1, entry[2]))
+            return cls(ref.id, entry, "opaque")
+        return cls(ref.id, entry, "function", function=entry[0])
+
+    @property
+    def ref(self) -> ButtonRef:
+        """Resolved physical button (group, number, map offset)."""
+        return _resolve_button_id(self.button)
+
+    @property
+    def button_name(self) -> str:
+        """Human-readable button name, e.g. ``"side 5"``."""
+        return self.ref.name
+
+    @property
+    def short(self) -> str:
+        """Compact button token, e.g. ``"s5"``."""
+        return self.ref.short
 
     @property
     def slot(self) -> int | None:
@@ -334,6 +498,11 @@ class ButtonBinding:
         return self.macro.loops if self.macro is not None else None
 
     @property
+    def is_default(self) -> bool:
+        """Whether the entry still equals the factory entry for this button."""
+        return self.raw == self.ref.default_entry
+
+    @property
     def label(self) -> str:
         if self.macro is not None:
             loops = "" if self.macro.loops == 1 else f", loops {self.macro.loops}"
@@ -341,6 +510,12 @@ class ButtonBinding:
         if self.repeat_flag is not None:
             return f"macro (repeat flag 0x{self.repeat_flag:02X}, preserved)"
         if self.function is not None:
+            if self.function == 0x90 and self.raw[1] == 0 and self.raw[3] == 0:
+                usage = self.raw[2]
+                name = SINGLE_KEY_USAGE_NAMES.get(usage)
+                if name is not None:
+                    return f"key {name}" if name.isdigit() else name
+                return f"single key usage 0x{usage:02X}"
             name = BUTTON_FUNCTION_NAMES.get(self.function)
             if name:
                 return name
@@ -348,13 +523,17 @@ class ButtonBinding:
         return f"raw {self.raw.hex(' ')}"
 
     def to_dict(self) -> dict[str, Any]:
+        ref = self.ref
         return {
             "button": self.button,
+            "button_name": ref.name,
+            "button_short": ref.short,
             "kind": self.kind,
             "raw": self.raw.hex(),
             "slot": self.slot,
             "loops": self.loops,
             "label": self.label,
+            "default": self.is_default,
         }
 
 
@@ -375,41 +554,40 @@ class ButtonMap:
     def to_bytes(self) -> bytes:
         return self.raw
 
-    def entry(self, button: int) -> bytes:
-        validate_button(button)
-        offset = BUTTON_TABLE_OFFSET + 4 * (button - 1)
-        return self.raw[offset : offset + 4]
+    def entry(self, button: ButtonLike) -> bytes:
+        ref = parse_button(button)
+        return self.raw[ref.offset : ref.offset + 4]
 
-    def binding_at(self, button: int) -> ButtonBinding:
-        return ButtonBinding.from_entry(button, self.entry(button))
+    def binding_at(self, button: ButtonLike) -> ButtonBinding:
+        ref = parse_button(button)
+        return ButtonBinding.from_entry(ref.id, self.entry(ref))
 
     @property
     def bindings(self) -> tuple[ButtonBinding, ...]:
         return tuple(self.binding_at(button) for button in range(1, BUTTON_COUNT + 1))
 
-    def with_entry(self, button: int, entry: bytes) -> ButtonMap:
-        validate_button(button)
+    def with_entry(self, button: ButtonLike, entry: bytes) -> ButtonMap:
+        ref = parse_button(button)
         entry = bytes(entry)
         if len(entry) != 4:
             raise ValueError(f"button entry must be 4 bytes, got {len(entry)}")
-        if button == 1 and entry[0] == 0x82:
+        if ref.id == 1 and entry[0] == 0x82:
             raise ValueError(
                 "refusing to write 0x82 into the left-button entry: that value corrupted the "
                 "left button on hardware (0x81 is the safe left-click function)"
             )
         data = bytearray(self.raw)
-        offset = BUTTON_TABLE_OFFSET + 4 * (button - 1)
-        data[offset : offset + 4] = entry
+        data[ref.offset : ref.offset + 4] = entry
         return ButtonMap(bytes(data))
 
-    def bind_button(self, button: int, slot: int, loops: int = 1) -> ButtonMap:
+    def bind_button(self, button: ButtonLike, slot: int, loops: int = 1) -> ButtonMap:
         """Return a copy with *button* bound to macro *slot* (1-based)."""
         return self.with_entry(button, MacroBinding(slot, loops).to_bytes())
 
-    def unbind_button(self, button: int) -> ButtonMap:
+    def unbind_button(self, button: ButtonLike) -> ButtonMap:
         """Return a copy with *button* restored to its factory function."""
-        validate_button(button)
-        return self.with_entry(button, DEFAULT_BUTTON_ENTRIES[button - 1])
+        ref = parse_button(button)
+        return self.with_entry(ref, ref.default_entry)
 
     def bound_slots(self) -> tuple[int, ...]:
         """Sorted macro slots (1-based) referenced by any button of this profile."""

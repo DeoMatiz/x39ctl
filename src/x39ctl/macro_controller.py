@@ -22,12 +22,13 @@ from .macro import (
     BUTTON_MAP_SIZE,
     MACRO_PAYLOAD_SIZE,
     MACRO_SLOT_COUNT,
+    ButtonLike,
     ButtonMap,
     MacroBlock,
     MacroEvent,
     macro_slot_address,
+    parse_button,
     used_macro_slots,
-    validate_button,
     validate_loops,
     validate_slot,
 )
@@ -89,7 +90,13 @@ class MacroInfo:
                     "address": f"0x{macro_slot_address(slot):04X}",
                     "programmed": not block.is_unprogrammed,
                     "used_by": [
-                        {"profile": profile, "button": button} for profile, button in usage.get(slot, ())
+                        {
+                            "profile": profile,
+                            "button": button,
+                            "button_name": parse_button(button).name,
+                            "button_short": parse_button(button).short,
+                        }
+                        for profile, button in usage.get(slot, ())
                     ],
                 }
             )
@@ -317,7 +324,7 @@ class MacroController:
     # -- button bindings ---------------------------------------------------
     def bind(
         self,
-        button: int,
+        button: ButtonLike,
         slot: int,
         loops: int = 1,
         *,
@@ -326,12 +333,17 @@ class MacroController:
         verify: bool = True,
         backup: bool = True,
     ) -> ButtonMap:
-        """Bind physical *button* (1..6) to macro *slot* (1..20).
+        """Bind physical *button* to macro *slot* (1..20).
+
+        *button* is a canonical ID ``1..20`` or a token: ``main:1..6``/``m1..m6``,
+        ``side:1..12``/``s1..s12``, ``extra:1..2``/``e1..e2``. Canonical IDs are
+        ``1..6`` = main buttons, ``7..18`` = side buttons and ``19..20`` = extra
+        buttons. For example ``"s5"`` is the side button printed ``5``.
 
         The updated map is sent as part of the full vendor Apply sequence, so
         the new binding is active as soon as the call returns.
         """
-        validate_button(button)
+        ref = parse_button(button)
         validate_slot(slot)
         validate_loops(loops)
 
@@ -342,7 +354,7 @@ class MacroController:
             current = ButtonMap.parse(state.maps[chosen])
             if backup:
                 self.backups.save_macros(maps={chosen: current.raw})
-            updated = current.bind_button(button, slot, loops)
+            updated = current.bind_button(ref, slot, loops)
             state.maps[chosen] = updated.to_bytes()
             if apply:
                 self._fill_slots(state)
@@ -355,20 +367,25 @@ class MacroController:
 
         result = self.get_map(chosen)
         if verify and not self.transport.dry_run and result.raw != updated.raw:
-            raise VerificationError(f"button map verification failed for profile {chosen} button {button}")
+            raise VerificationError(
+                f"button map verification failed for profile {chosen} {ref.name} ({ref.short})"
+            )
         return updated if self.transport.dry_run else result
 
     def unbind(
         self,
-        button: int,
+        button: ButtonLike,
         *,
         profile: int | None = None,
         apply: bool = True,
         verify: bool = True,
         backup: bool = True,
     ) -> ButtonMap:
-        """Restore the factory function of physical *button* (1..6)."""
-        validate_button(button)
+        """Restore the factory function of physical *button*.
+
+        Accepts the same canonical IDs and group tokens as :meth:`bind`.
+        """
+        ref = parse_button(button)
 
         self.transport.enter()
         try:
@@ -377,7 +394,7 @@ class MacroController:
             current = ButtonMap.parse(state.maps[chosen])
             if backup:
                 self.backups.save_macros(maps={chosen: current.raw})
-            updated = current.unbind_button(button)
+            updated = current.unbind_button(ref)
             state.maps[chosen] = updated.to_bytes()
             if apply:
                 self._send_apply(state)
@@ -389,7 +406,9 @@ class MacroController:
 
         result = self.get_map(chosen)
         if verify and not self.transport.dry_run and result.raw != updated.raw:
-            raise VerificationError(f"button map verification failed for profile {chosen} button {button}")
+            raise VerificationError(
+                f"button map verification failed for profile {chosen} {ref.name} ({ref.short})"
+            )
         return updated if self.transport.dry_run else result
 
     # -- full apply / backup / restore ------------------------------------

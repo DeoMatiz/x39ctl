@@ -27,19 +27,34 @@ from ..macro import (
     MacroEvent,
     load_msmacro,
     macro_slot_address,
+    parse_button,
 )
 from ..protocol import PROFILE_COUNT
 from .service import DeviceService, DeviceState, read_state
 from .widgets import Card, Divider, PageHeader, make_button, make_label
 
-#: Labels for the six physical buttons (key = 1-based button number).
-BUTTON_LABELS: dict[int, str] = {
-    1: "1 · left click",
-    2: "2 · right click",
-    3: "3 · middle click",
-    4: "4 · DPI function",
-    5: "5 · side button",
-    6: "6 · side button",
+#: Labels for every physical button entry (key = button token passed to the API).
+BUTTON_LABELS: dict[str, str] = {
+    "main:1": "Main 1 · left click",
+    "main:2": "Main 2 · right click",
+    "main:3": "Main 3 · middle click",
+    "main:4": "Main 4 · DPI function",
+    "main:5": "Main 5 · factory function 8A",
+    "main:6": "Main 6 · factory function 89",
+    "side:1": "Side 1 · key 1",
+    "side:2": "Side 2 · key 2",
+    "side:3": "Side 3 · key 3",
+    "side:4": "Side 4 · key 4",
+    "side:5": "Side 5 · key 5 (numeric side button)",
+    "side:6": "Side 6 · key 6",
+    "side:7": "Side 7 · key 7",
+    "side:8": "Side 8 · key 8",
+    "side:9": "Side 9 · key 9",
+    "side:10": "Side 10 · key 0",
+    "side:11": "Side 11 · keypad +",
+    "side:12": "Side 12 · keypad -",
+    "extra:1": "Extra 1 · factory function 8B",
+    "extra:2": "Extra 2 · factory function 8C",
 }
 
 _EDITOR_PLACEHOLDER = (
@@ -51,7 +66,7 @@ _EDITOR_PLACEHOLDER = (
 )
 
 _BUTTON1_WARNING = (
-    "Button 1 is left click: binding a macro replaces normal clicking. "
+    "Main 1 is left click: binding a macro replaces normal clicking. "
     "Restore factory function puts 0x81 (left click) back safely."
 )
 
@@ -234,8 +249,8 @@ class MacrosPage(QWidget):
 
         grid.addWidget(make_label("BUTTON", "eyebrow"), 0, 2)
         self.button_combo = QComboBox()
-        for button in range(1, 7):
-            self.button_combo.addItem(BUTTON_LABELS[button], button)
+        for token, label in BUTTON_LABELS.items():
+            self.button_combo.addItem(label, token)
         self.button_combo.currentIndexChanged.connect(self._on_binding_choice)
         grid.addWidget(self.button_combo, 0, 3)
 
@@ -289,7 +304,11 @@ class MacrosPage(QWidget):
                 slot = index + 1
                 block = info.slots[index]
                 used = (
-                    ", ".join(f"p{profile + 1}:b{button}" for profile, button in usage.get(slot, ())) or "—"
+                    ", ".join(
+                        f"p{profile + 1}:{parse_button(button).short}"
+                        for profile, button in usage.get(slot, ())
+                    )
+                    or "—"
                 )
                 if block.is_unprogrammed:
                     summary = "(unprogrammed)"
@@ -406,10 +425,10 @@ class MacrosPage(QWidget):
             self.left_warning.hide()
             return
         profile = int(self.profile_combo.currentData())
-        button = int(self.button_combo.currentData())
-        binding = self._state.macros.maps[profile].binding_at(button)
-        self.binding_status.setText(f"Profile {profile + 1} · button {button}: {binding.label}")
-        self.left_warning.setVisible(button == 1)
+        ref = parse_button(str(self.button_combo.currentData()))
+        binding = self._state.macros.maps[profile].binding_at(ref)
+        self.binding_status.setText(f"Profile {profile + 1} · {ref.name}: {binding.label}")
+        self.left_warning.setVisible(ref.id == 1)
 
     def _update_enabled(self) -> None:
         editable = self._connected and not self._busy
@@ -510,20 +529,20 @@ class MacrosPage(QWidget):
         if not self._connected or self._busy:
             return
         slot = self._selected_slot
-        button = int(self.button_combo.currentData())
+        ref = parse_button(str(self.button_combo.currentData()))
         loops = int(self.loops_spin.value())
         profile = int(self.profile_combo.currentData())
 
         def work(mouse: Mouse) -> DeviceState:
-            mouse.macros.bind(button, slot, loops, profile=profile)
+            mouse.macros.bind(ref, slot, loops, profile=profile)
             return read_state(mouse)
 
         self.service.run(
             work,
             lambda result: self._on_result(
-                result, f"Profile {profile + 1} button {button} is now bound to macro slot {slot}."
+                result, f"Profile {profile + 1} {ref.name} is now bound to macro slot {slot}."
             ),
-            label=f"Binding button {button}...",
+            label=f"Binding {ref.name}...",
         )
 
     def _bind(self) -> None:
@@ -533,19 +552,19 @@ class MacrosPage(QWidget):
         """Restore the factory function of the chosen button (applies immediately)."""
         if not self._connected or self._busy:
             return
-        button = int(self.button_combo.currentData())
+        ref = parse_button(str(self.button_combo.currentData()))
         profile = int(self.profile_combo.currentData())
 
         def work(mouse: Mouse) -> DeviceState:
-            mouse.macros.unbind(button, profile=profile)
+            mouse.macros.unbind(ref, profile=profile)
             return read_state(mouse)
 
         self.service.run(
             work,
             lambda result: self._on_result(
-                result, f"Profile {profile + 1} button {button} was restored to its factory function."
+                result, f"Profile {profile + 1} {ref.name} was restored to its factory function."
             ),
-            label=f"Restoring button {button}...",
+            label=f"Restoring {ref.name}...",
         )
 
     def _unbind(self) -> None:

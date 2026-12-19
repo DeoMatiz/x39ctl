@@ -9,12 +9,17 @@ import pytest
 from conftest import default_map_payload
 from x39ctl.macro import (
     BUTTON_MAP_SIZE,
-    BUTTON_TABLE_OFFSET,
     DEFAULT_BUTTON_ENTRIES,
+    DEFAULT_EXTRA_ENTRIES,
+    DEFAULT_MAIN_ENTRIES,
+    DEFAULT_SIDE_ENTRIES,
+    EXTRA_TABLE_OFFSET,
     MACRO_ADDRESS_BASE,
     MACRO_PAYLOAD_SIZE,
     MACRO_SLOT_COUNT,
     MACRO_TRAILER,
+    MAIN_TABLE_OFFSET,
+    SIDE_TABLE_OFFSET,
     ButtonBinding,
     ButtonMap,
     MacroBinding,
@@ -24,6 +29,7 @@ from x39ctl.macro import (
     load_msmacro,
     macro_slot_address,
     maps_to_dict,
+    parse_button,
     parse_msmacro,
     serialize_macro_events,
     used_macro_slots,
@@ -45,10 +51,40 @@ def test_invalid_slots(slot: object) -> None:
         validate_slot(slot)  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize("button", [0, 7, -2])
-def test_invalid_buttons(button: int) -> None:
+@pytest.mark.parametrize(
+    "button", [0, 21, -2, True, "bogus", "s0", "s13", "m7", "e3", "main:0", "side:13", "extra:3"]
+)
+def test_invalid_buttons(button: object) -> None:
     with pytest.raises(ValueError):
-        validate_button(button)
+        validate_button(button)  # type: ignore[arg-type]
+
+
+def test_button_references_and_offsets() -> None:
+    side5 = parse_button("s5")
+    assert (side5.id, side5.group, side5.number, side5.offset) == (11, "side", 5, 106)
+    assert side5.offset == SIDE_TABLE_OFFSET + 4 * 4
+    assert (side5.name, side5.short) == ("side 5", "s5")
+    assert parse_button("side:5") == side5
+    assert parse_button("SIDE_5") == side5
+    assert parse_button(11) == side5
+    assert validate_button("s5") == 11
+
+    main5 = parse_button("m5")
+    assert (main5.id, main5.offset) == (5, 82)
+    assert main5.offset == MAIN_TABLE_OFFSET + 4 * 4
+    assert parse_button("main:5") == main5
+    assert parse_button(5) == main5
+
+    extra2 = parse_button("e2")
+    assert (extra2.id, extra2.offset) == (20, 158)
+    assert extra2.offset == EXTRA_TABLE_OFFSET + 4
+    assert parse_button(19).offset == EXTRA_TABLE_OFFSET == 154
+    assert parse_button("extra:1") == parse_button(19)
+
+    assert main5.default_entry == DEFAULT_MAIN_ENTRIES[4] == bytes((0x8A, 0, 0, 0))
+    assert side5.default_entry == DEFAULT_SIDE_ENTRIES[4] == bytes((0x90, 0, 0x22, 0))
+    assert extra2.default_entry == DEFAULT_EXTRA_ENTRIES[1] == bytes((0x8C, 0, 0, 0))
+    assert len(DEFAULT_BUTTON_ENTRIES) == 20
 
 
 @pytest.mark.parametrize("loops", [0, 256, -1])
@@ -81,10 +117,22 @@ def test_serialize_groups_of_four() -> None:
     assert MacroBlock.parse(payload).events == tuple(events)
 
 
-def test_serialize_exact_multiple_of_four() -> None:
-    events = [MacroEvent(1, index, 0) for index in range(4)]
+def test_serialize_exact_multiple_of_four_has_final_trailer() -> None:
+    # Vendor capture: four wheel events followed by two 06 01 00 trailers.
+    events = [MacroEvent(4, 0x70, 0), MacroEvent(4, 0xB0, 0), MacroEvent(4, 0x50, 0), MacroEvent(4, 0x10, 0)]
     payload = serialize_macro_events(events)
-    assert payload[12:15] == MACRO_TRAILER
+    expected = bytes((4, 0x70, 0, 4, 0xB0, 0, 4, 0x50, 0, 4, 0x10, 0, 6, 1, 0, 6, 1, 0))
+    assert payload[: len(expected)] == expected
+    assert payload[len(expected) :] == bytes(MACRO_PAYLOAD_SIZE - len(expected))
+    assert MacroBlock.parse(payload).events == tuple(events)
+
+
+def test_serialize_two_event_mouse_click_with_delay() -> None:
+    events = [MacroEvent(1, 2, 0), MacroEvent(0, 150, 0), MacroEvent(1, 2, 1)]
+    payload = serialize_macro_events(events)
+    expected = bytes((1, 2, 0, 0, 150, 0, 1, 2, 1, 6, 1, 0))
+    assert payload[: len(expected)] == expected
+    assert payload[len(expected) :] == bytes(MACRO_PAYLOAD_SIZE - len(expected))
     assert MacroBlock.parse(payload).events == tuple(events)
 
 
@@ -130,9 +178,33 @@ def test_button_map_defaults() -> None:
         "right click",
         "middle click",
         "DPI function",
-        "button 5 function",
-        "button 6 function",
+        "factory function 0x8A",
+        "factory function 0x89",
+        "key 1",
+        "key 2",
+        "key 3",
+        "key 4",
+        "key 5",
+        "key 6",
+        "key 7",
+        "key 8",
+        "key 9",
+        "key 0",
+        "keypad +",
+        "keypad -",
+        "factory function 0x8B",
+        "factory function 0x8C",
     ]
+    assert [binding.button_name for binding in button_map.bindings[:7]] == [
+        "main 1",
+        "main 2",
+        "main 3",
+        "main 4",
+        "main 5",
+        "main 6",
+        "side 1",
+    ]
+    assert all(binding.is_default for binding in button_map.bindings)
     assert button_map.bound_slots() == ()
 
 
@@ -140,10 +212,37 @@ def test_button_map_preserves_untouched_bytes() -> None:
     original = default_map_payload(2)
     button_map = ButtonMap.parse(original).bind_button(5, 7, loops=3)
     assert button_map.entry(5) == bytes((0x91, 6, 3, 0))
-    offset = BUTTON_TABLE_OFFSET + 4 * 4
+    offset = MAIN_TABLE_OFFSET + 4 * 4
     assert button_map.raw[:offset] == original[:offset]
     assert button_map.raw[offset + 4 :] == original[offset + 4 :]
     assert len(button_map.raw) == BUTTON_MAP_SIZE
+
+
+def test_side_button_bind_only_touches_side_entry() -> None:
+    original = default_map_payload(2)
+    button_map = ButtonMap.parse(original).bind_button("s5", 7, loops=3)
+    offset = SIDE_TABLE_OFFSET + 4 * 4
+    assert offset == 106
+    assert button_map.entry("s5") == bytes((0x91, 6, 3, 0))
+    assert button_map.raw[:offset] == original[:offset]
+    assert button_map.raw[offset + 4 :] == original[offset + 4 :]
+    # The main entry 5 (offset 82, factory function 0x8A) stays untouched.
+    assert button_map.entry("m5") == bytes((0x8A, 0, 0, 0))
+    assert button_map.binding_at("side:5").slot == 7
+    assert button_map.binding_at(11) == button_map.binding_at("s5")
+    assert button_map.bound_slots() == (7,)
+    assert [binding.short for binding in button_map.bindings if not binding.is_default] == ["s5"]
+
+
+def test_extra_button_bind_only_touches_extra_entry() -> None:
+    original = default_map_payload(0)
+    button_map = ButtonMap.parse(original).bind_button("e1", 4)
+    offset = EXTRA_TABLE_OFFSET
+    assert offset == 154
+    assert button_map.entry("extra:1") == bytes((0x91, 3, 1, 0))
+    assert button_map.raw[:offset] == original[:offset]
+    assert button_map.raw[offset + 4 :] == original[offset + 4 :]
+    assert button_map.entry("e2") == bytes((0x8C, 0, 0, 0))
 
 
 def test_button_map_unbind_restores_factory_entry() -> None:
@@ -151,16 +250,28 @@ def test_button_map_unbind_restores_factory_entry() -> None:
     bound = button_map.bind_button(2, 1)
     assert bound.binding_at(2).slot == 1
     restored = bound.unbind_button(2)
-    assert restored.entry(2) == DEFAULT_BUTTON_ENTRIES[1]
+    assert restored.entry(2) == DEFAULT_MAIN_ENTRIES[1]
     assert restored.binding_at(2).kind == "function"
+
+    side_bound = button_map.bind_button("s5", 3, loops=2)
+    side_restored = side_bound.unbind_button("side:5")
+    assert side_restored.entry("s5") == DEFAULT_SIDE_ENTRIES[4] == bytes((0x90, 0, 0x22, 0))
+    assert side_restored.raw == button_map.raw
+
+    extra_bound = button_map.bind_button("e2", 3)
+    assert extra_bound.unbind_button(20).entry("e2") == DEFAULT_EXTRA_ENTRIES[1]
+    assert extra_bound.unbind_button("e2").raw == button_map.raw
 
 
 def test_left_button_never_gets_right_click_value() -> None:
     button_map = ButtonMap.parse(default_map_payload(1))
     with pytest.raises(ValueError):
         button_map.with_entry(1, bytes((0x82, 0, 0, 0)))
-    # 0x82 is fine for other buttons and 0x81 is fine for the left button.
+    with pytest.raises(ValueError):
+        button_map.with_entry("main:1", bytes((0x82, 0, 0, 0)))
+    # 0x82 is fine for other buttons (including side 1) and 0x81 for the left button.
     assert button_map.with_entry(2, bytes((0x82, 0, 0, 0))).entry(2)[0] == 0x82
+    assert button_map.with_entry("s1", bytes((0x82, 0, 0, 0))).entry("s1")[0] == 0x82
     assert button_map.with_entry(1, bytes((0x81, 0, 0, 0))).entry(1)[0] == 0x81
 
 
@@ -169,9 +280,13 @@ def test_binding_decoding() -> None:
     assert binding.kind == "macro"
     assert (binding.slot, binding.loops) == (1, 1)
     assert binding.label == "macro slot 1"
+    assert binding.button_name == "main 1"
+    assert binding.to_dict()["button_short"] == "m1"
 
-    binding = ButtonBinding.from_entry(2, MacroBinding(20, 255).to_bytes())
+    binding = ButtonBinding.from_entry("s5", MacroBinding(20, 255).to_bytes())
     assert (binding.slot, binding.loops) == (20, 255)
+    assert binding.button_name == "side 5"
+    assert binding.to_dict()["button_short"] == "s5"
     assert "255" in binding.label
 
     for flag in (0x40, 0x80):
@@ -183,12 +298,14 @@ def test_binding_decoding() -> None:
 
     assert ButtonBinding.from_entry(4, bytes((0x82, 0, 0, 0))).label == "right click"
     assert ButtonBinding.from_entry(5, bytes((0x91, 0, 0, 0))).kind == "opaque"
+    assert ButtonBinding.from_entry("s5", bytes((0x90, 0, 0x22, 0))).label == "key 5"
+    assert ButtonBinding.from_entry("s11", bytes((0x90, 0, 0x57, 0))).label == "keypad +"
 
 
 def test_used_macro_slots() -> None:
     maps = [
         ButtonMap.parse(default_map_payload(0)),
-        ButtonMap.parse(default_map_payload(1)).bind_button(3, 4).bind_button(4, 2),
+        ButtonMap.parse(default_map_payload(1)).bind_button(3, 4).bind_button("s5", 2),
         ButtonMap.parse(default_map_payload(2)).bind_button(6, 4),
     ]
     assert used_macro_slots(maps) == (2, 4)

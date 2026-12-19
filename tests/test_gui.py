@@ -30,7 +30,12 @@ from x39ctl.gui.dpi_widgets import DpiSpinBox
 from x39ctl.gui.main_window import MainWindow
 from x39ctl.gui.service import DeviceService
 from x39ctl.gui.theme import apply_theme
-from x39ctl.macro import BUTTON_TABLE_OFFSET, DEFAULT_BUTTON_ENTRIES, MacroEvent
+from x39ctl.macro import (
+    BUTTON_TABLE_OFFSET,
+    DEFAULT_BUTTON_ENTRIES,
+    SIDE_TABLE_OFFSET,
+    MacroEvent,
+)
 from x39ctl.protocol import LED_ADDRESS_BASE, PROFILE_ADDRESSES
 
 ServiceFactory = Callable[[Path], DeviceService]
@@ -441,11 +446,17 @@ def test_macros_page_loads_slots_and_bindings(make_window, qapp: QApplication) -
     assert page.slot_state.text() == "unprogrammed"
     assert page.save_button.isEnabled() is False
     assert page.bind_button.isEnabled() is True
-    assert page.binding_status.text() == "Profile 1 \u00b7 button 1: left click"
+    assert page.binding_status.text() == "Profile 1 \u00b7 main 1: left click"
     assert page.left_warning.isHidden() is False
 
     page.button_combo.setCurrentIndex(3)
-    assert page.binding_status.text() == "Profile 1 \u00b7 button 4: DPI function"
+    assert page.binding_status.text() == "Profile 1 \u00b7 main 4: DPI function"
+    assert page.left_warning.isHidden() is True
+
+    side5_index = page.button_combo.findData("side:5")
+    assert side5_index >= 0
+    page.button_combo.setCurrentIndex(side5_index)
+    assert page.binding_status.text() == "Profile 1 \u00b7 side 5: key 5"
     assert page.left_warning.isHidden() is True
 
 
@@ -480,7 +491,7 @@ def test_macros_page_save_and_bind(make_window, qapp: QApplication) -> None:
 
     page.button_combo.setCurrentIndex(4)
     page.loops_spin.setValue(2)
-    assert page.binding_status.text() == "Profile 1 \u00b7 button 5: button 5 function"
+    assert page.binding_status.text() == "Profile 1 \u00b7 main 5: factory function 0x8A"
     page.bind_button.click()
     assert wait_until(
         qapp,
@@ -490,12 +501,12 @@ def test_macros_page_save_and_bind(make_window, qapp: QApplication) -> None:
             and service.last_state.macros.maps[0].binding_at(5).slot == 3
         ),
     )
-    entry = PROFILE_ADDRESSES[0] + BUTTON_TABLE_OFFSET + 4 * 4
-    assert bytes(transport.memory[entry : entry + 4]) == bytes((0x91, 2, 2, 0))
+    main_entry = PROFILE_ADDRESSES[0] + BUTTON_TABLE_OFFSET + 4 * 4
+    assert bytes(transport.memory[main_entry : main_entry + 4]) == bytes((0x91, 2, 2, 0))
     assert window.banner.kind == "success"
-    assert "button 5 is now bound to macro slot 3" in window.banner.message.text()
-    assert page.binding_status.text() == "Profile 1 \u00b7 button 5: macro slot 3, loops 2"
-    assert page.slot_table.item(2, 2).text() == "p1:b5"
+    assert "main 5 is now bound to macro slot 3" in window.banner.message.text()
+    assert page.binding_status.text() == "Profile 1 \u00b7 main 5: macro slot 3, loops 2"
+    assert page.slot_table.item(2, 2).text() == "p1:m5"
 
     page.unbind_button.click()
     assert wait_until(
@@ -506,8 +517,48 @@ def test_macros_page_save_and_bind(make_window, qapp: QApplication) -> None:
             and service.last_state.macros.maps[0].binding_at(5).kind == "function"
         ),
     )
-    assert bytes(transport.memory[entry : entry + 4]) == DEFAULT_BUTTON_ENTRIES[4]
+    assert bytes(transport.memory[main_entry : main_entry + 4]) == DEFAULT_BUTTON_ENTRIES[4]
     assert window.banner.kind == "success"
+
+
+def test_macros_page_binds_numeric_side_button(make_window, qapp: QApplication) -> None:
+    window, service, transport = make_window()
+    assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
+    page = window.macros_page
+
+    page.slot_table.setCurrentCell(2, 0)
+    page.button_combo.setCurrentIndex(page.button_combo.findData("side:5"))
+    page.loops_spin.setValue(2)
+    assert page.binding_status.text() == "Profile 1 \u00b7 side 5: key 5"
+    page.bind_button.click()
+    assert wait_until(
+        qapp,
+        lambda: (
+            not window._busy
+            and service.last_state is not None
+            and service.last_state.macros.maps[0].binding_at("s5").slot == 3
+        ),
+    )
+    side_entry = PROFILE_ADDRESSES[0] + SIDE_TABLE_OFFSET + 4 * 4
+    main_entry = PROFILE_ADDRESSES[0] + BUTTON_TABLE_OFFSET + 4 * 4
+    assert bytes(transport.memory[side_entry : side_entry + 4]) == bytes((0x91, 2, 2, 0))
+    # The main entry 5 (factory function 0x8A) must stay intact.
+    assert bytes(transport.memory[main_entry : main_entry + 4]) == DEFAULT_BUTTON_ENTRIES[4]
+    assert "side 5 is now bound to macro slot 3" in window.banner.message.text()
+    assert page.binding_status.text() == "Profile 1 \u00b7 side 5: macro slot 3, loops 2"
+    assert page.slot_table.item(2, 2).text() == "p1:s5"
+
+    page.unbind_button.click()
+    assert wait_until(
+        qapp,
+        lambda: (
+            not window._busy
+            and service.last_state is not None
+            and service.last_state.macros.maps[0].binding_at("s5").kind == "function"
+        ),
+    )
+    assert bytes(transport.memory[side_entry : side_entry + 4]) == DEFAULT_BUTTON_ENTRIES[10]
+    assert bytes(transport.memory[main_entry : main_entry + 4]) == DEFAULT_BUTTON_ENTRIES[4]
 
 
 def test_macros_page_validation_import_clear_apply_and_backup(

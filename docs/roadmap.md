@@ -29,8 +29,9 @@ on Windows, Linux and macOS.
 - [x] Raw 3-byte `MAP:LO:HI` event editor model with vendor `06 01 00` framing, 4-event
       groups and raw-mode byte-exact round-trip.
 - [x] Vendor `.MSMACRO` import; JSON backup/restore of all maps and slots.
-- [x] Bind any physical button to a macro slot with a repeat count; unbind restores the
-      factory entry; left-button `0x82` guard.
+- [x] Bind any physical button (6 main, 12 side, 2 extra entries; `mN`/`sN`/`eN` tokens) to
+      a macro slot with a repeat count; unbind restores that button's factory entry; main
+      left-button `0x82` guard.
 - [x] Rebuild the full vendor Apply sequence (system/LED readback, five maps, commits,
       used macro slots) with read-back verification.
 - [x] `x39ctl macro` CLI, `mouse.macros` Python API and the GUI **Macros & buttons** page.
