@@ -33,8 +33,11 @@ from x39ctl.gui.theme import apply_theme
 from x39ctl.macro import (
     BUTTON_TABLE_OFFSET,
     DEFAULT_BUTTON_ENTRIES,
+    MACRO_SLOT_COUNT,
     SIDE_TABLE_OFFSET,
+    MacroBlock,
     MacroEvent,
+    macro_slot_address,
 )
 from x39ctl.protocol import LED_ADDRESS_BASE, PROFILE_ADDRESSES
 
@@ -582,45 +585,49 @@ def test_cli_registers_gui_and_reports_missing_pyside(monkeypatch, capsys) -> No
     assert "x39ctl[gui]" in captured.err
 
 
-def test_macros_page_loads_slots_and_bindings(make_window, qapp: QApplication) -> None:
+def test_macros_page_lists_buttons_and_assignments(make_window, qapp: QApplication) -> None:
     window, service, _transport = make_window()
     assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
     page = window.macros_page
-    assert page.slot_table.rowCount() == 20
-    assert page.slot_table.item(0, 0).text() == "1"
-    assert page.slot_table.item(0, 1).text() == "0"
-    assert page.slot_table.item(0, 3).text() == "(unprogrammed)"
-    assert page.slot_table.item(19, 0).text() == "20"
-    assert page.slot_title.text() == "Slot 1 \u00b7 0x0478"
-    assert page.slot_state.text() == "unprogrammed"
+    assert page.button_table.rowCount() == 20
+    assert page.button_table.item(0, 0).text() == "Main 1 \u00b7 left click"
+    assert page.button_table.item(0, 1).text() == "left click"
+    assert page.button_table.item(3, 0).text() == "Main 4 \u00b7 DPI function"
+    assert page.button_table.item(3, 1).text() == "DPI function"
+    assert page.button_table.item(19, 0).text() == "Extra 2 \u00b7 function 8C"
+    assert page.selected_button == "main:1"
+    assert page.selected_slot is None
+    assert page.button_title.text() == "Main 1 \u00b7 left click"
+    assert page.editor_state.text() == "no macro yet"
     assert page.save_button.isEnabled() is False
-    assert page.bind_button.isEnabled() is True
+    assert page.unbind_button.isEnabled() is False
     assert page.binding_status.text() == "Profile 1 \u00b7 main 1: left click"
     assert page.left_warning.isHidden() is False
 
-    page.button_combo.setCurrentIndex(3)
+    page.button_table.setCurrentCell(3, 0)
+    assert page.selected_button == "main:4"
+    assert page.button_title.text() == "Main 4 \u00b7 DPI function"
     assert page.binding_status.text() == "Profile 1 \u00b7 main 4: DPI function"
     assert page.left_warning.isHidden() is True
+    assert page.editor.toPlainText() == ""
 
-    side5_index = page.button_combo.findData("side:5")
-    assert side5_index >= 0
-    page.button_combo.setCurrentIndex(side5_index)
+    assert page.select_button("s5") is True
+    assert page.selected_button == "side:5"
+    assert page.button_table.currentRow() == 10
     assert page.binding_status.text() == "Profile 1 \u00b7 side 5: key 5"
     assert page.left_warning.isHidden() is True
+    assert page.select_button("nope") is False
 
 
-def test_macros_page_save_and_bind(make_window, qapp: QApplication) -> None:
+def test_macros_page_save_and_restore_assigns_button(make_window, qapp: QApplication) -> None:
     window, service, transport = make_window()
     assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
     page = window.macros_page
 
-    page.slot_table.setCurrentCell(2, 0)
-    assert page._selected_slot == 3
-    assert page.slot_title.text() == "Slot 3 \u00b7 0x0608"
-    assert page.editor.toPlainText() == ""
-
+    page.select_button("main:4")
     page.editor.setPlainText("1:1:0\n1:1:1")
     assert page._dirty is True
+    assert page.editor_state.text() == "2 events \u00b7 new macro"
     assert page.save_button.isEnabled() is True
     page.save_button.click()
     assert wait_until(
@@ -628,35 +635,59 @@ def test_macros_page_save_and_bind(make_window, qapp: QApplication) -> None:
         lambda: (
             not window._busy
             and service.last_state is not None
-            and service.last_state.macros.slots[2].events == (MacroEvent(1, 1, 0), MacroEvent(1, 1, 1))
+            and service.last_state.macros.maps[0].binding_at(4).slot == 1
         ),
     )
+    state = service.last_state
+    assert state is not None
+    assert state.macros.slots[0].events == (MacroEvent(1, 1, 0), MacroEvent(1, 1, 1))
+    main4_entry = PROFILE_ADDRESSES[0] + BUTTON_TABLE_OFFSET + 4 * 3
+    assert bytes(transport.memory[main4_entry : main4_entry + 4]) == bytes((0x91, 0, 1, 0))
     assert window.banner.kind == "success"
-    assert window.banner.message.text() == "Macro slot 3 was written and verified."
+    assert "main 4: macro saved and assigned (2 events, repeat \u00d71)" in window.banner.message.text()
     assert page._dirty is False
-    assert page.slot_state.text() == "2 events"
-    assert page.slot_table.item(2, 1).text() == "2"
-    assert "1:1:0" in page.slot_table.item(2, 3).text()
+    assert page.selected_slot == 1
+    assert page.editor_state.text() == "2 events"
+    assert page.binding_status.text() == "Profile 1 \u00b7 main 4: macro \u00b7 2 events \u00b7 cell 1 of 20"
+    assert page.button_table.item(3, 1).text() == "macro \u00b7 2 events"
+    assert page.save_button.isEnabled() is False
+    assert page.unbind_button.isEnabled() is True
 
-    page.button_combo.setCurrentIndex(4)
+    # Changing only the repeat count can be saved without touching the blocks.
     page.loops_spin.setValue(2)
-    assert page.binding_status.text() == "Profile 1 \u00b7 main 5: factory function 0x8A"
-    page.bind_button.click()
+    assert page.save_button.isEnabled() is True
+    assert page.editor_state.text() == "2 events \u00b7 edited"
+    page.save_button.click()
     assert wait_until(
         qapp,
         lambda: (
             not window._busy
             and service.last_state is not None
-            and service.last_state.macros.maps[0].binding_at(5).slot == 3
+            and service.last_state.macros.maps[0].binding_at(4).loops == 2
         ),
     )
-    main_entry = PROFILE_ADDRESSES[0] + BUTTON_TABLE_OFFSET + 4 * 4
-    assert bytes(transport.memory[main_entry : main_entry + 4]) == bytes((0x91, 2, 2, 0))
-    assert window.banner.kind == "success"
-    assert "main 5 is now bound to macro slot 3" in window.banner.message.text()
-    assert page.binding_status.text() == "Profile 1 \u00b7 main 5: macro slot 3, loops 2"
-    assert page.slot_table.item(2, 2).text() == "p1:m5"
+    assert bytes(transport.memory[main4_entry : main4_entry + 4]) == bytes((0x91, 0, 2, 0))
+    assert page.binding_status.text() == (
+        "Profile 1 \u00b7 main 4: macro \u00b7 2 events \u00b7 repeat \u00d72 \u00b7 cell 1 of 20"
+    )
 
+    # A second button gets the next free cell instead of overwriting the first macro.
+    page.select_button("main:5")
+    page.editor.setPlainText("129:1:0\n1:1:0")
+    page.save_button.click()
+    assert wait_until(
+        qapp,
+        lambda: (
+            not window._busy
+            and service.last_state is not None
+            and service.last_state.macros.maps[0].binding_at(5).slot == 2
+        ),
+    )
+    main5_entry = PROFILE_ADDRESSES[0] + BUTTON_TABLE_OFFSET + 4 * 4
+    assert bytes(transport.memory[main5_entry : main5_entry + 4]) == bytes((0x91, 1, 1, 0))
+    assert service.last_state.macros.maps[0].binding_at(4).slot == 1
+
+    # Restoring main 5 frees its cell and leaves main 4's macro untouched.
     page.unbind_button.click()
     assert wait_until(
         qapp,
@@ -666,36 +697,55 @@ def test_macros_page_save_and_bind(make_window, qapp: QApplication) -> None:
             and service.last_state.macros.maps[0].binding_at(5).kind == "function"
         ),
     )
-    assert bytes(transport.memory[main_entry : main_entry + 4]) == DEFAULT_BUTTON_ENTRIES[4]
+    assert bytes(transport.memory[main5_entry : main5_entry + 4]) == DEFAULT_BUTTON_ENTRIES[4]
+    assert service.last_state.macros.slots[1].is_empty is True
+    assert service.last_state.macros.maps[0].binding_at(4).slot == 1
     assert window.banner.kind == "success"
+    assert "main 5 was restored to its factory function" in window.banner.message.text()
+    assert page.binding_status.text() == "Profile 1 \u00b7 main 5: factory function 0x8A"
 
-
-def test_macros_page_binds_numeric_side_button(make_window, qapp: QApplication) -> None:
-    window, service, transport = make_window()
-    assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
-    page = window.macros_page
-
-    page.slot_table.setCurrentCell(2, 0)
-    page.button_combo.setCurrentIndex(page.button_combo.findData("side:5"))
-    page.loops_spin.setValue(2)
-    assert page.binding_status.text() == "Profile 1 \u00b7 side 5: key 5"
-    page.bind_button.click()
+    page.select_button("main:4")
+    page.unbind_button.click()
     assert wait_until(
         qapp,
         lambda: (
             not window._busy
             and service.last_state is not None
-            and service.last_state.macros.maps[0].binding_at("s5").slot == 3
+            and service.last_state.macros.maps[0].binding_at(4).kind == "function"
+        ),
+    )
+    assert bytes(transport.memory[main4_entry : main4_entry + 4]) == DEFAULT_BUTTON_ENTRIES[3]
+    assert service.last_state.macros.slots[0].is_empty is True
+    assert window.banner.kind == "success"
+
+
+def test_macros_page_assigns_numeric_side_button(make_window, qapp: QApplication) -> None:
+    window, service, transport = make_window()
+    assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
+    page = window.macros_page
+
+    page.select_button("side:5")
+    page.editor.setPlainText("1:1:0\n1:1:1")
+    page.loops_spin.setValue(2)
+    page.save_button.click()
+    assert wait_until(
+        qapp,
+        lambda: (
+            not window._busy
+            and service.last_state is not None
+            and service.last_state.macros.maps[0].binding_at("s5").slot == 1
         ),
     )
     side_entry = PROFILE_ADDRESSES[0] + SIDE_TABLE_OFFSET + 4 * 4
     main_entry = PROFILE_ADDRESSES[0] + BUTTON_TABLE_OFFSET + 4 * 4
-    assert bytes(transport.memory[side_entry : side_entry + 4]) == bytes((0x91, 2, 2, 0))
+    assert bytes(transport.memory[side_entry : side_entry + 4]) == bytes((0x91, 0, 2, 0))
     # The main entry 5 (factory function 0x8A) must stay intact.
     assert bytes(transport.memory[main_entry : main_entry + 4]) == DEFAULT_BUTTON_ENTRIES[4]
-    assert "side 5 is now bound to macro slot 3" in window.banner.message.text()
-    assert page.binding_status.text() == "Profile 1 \u00b7 side 5: macro slot 3, loops 2"
-    assert page.slot_table.item(2, 2).text() == "p1:s5"
+    assert "side 5: macro saved and assigned (2 events, repeat \u00d72)" in window.banner.message.text()
+    assert page.binding_status.text() == (
+        "Profile 1 \u00b7 side 5: macro \u00b7 2 events \u00b7 repeat \u00d72 \u00b7 cell 1 of 20"
+    )
+    assert page.button_table.item(10, 1).text() == "macro \u00b7 2 events \u00b7 repeat \u00d72"
 
     page.unbind_button.click()
     assert wait_until(
@@ -708,6 +758,99 @@ def test_macros_page_binds_numeric_side_button(make_window, qapp: QApplication) 
     )
     assert bytes(transport.memory[side_entry : side_entry + 4]) == DEFAULT_BUTTON_ENTRIES[10]
     assert bytes(transport.memory[main_entry : main_entry + 4]) == DEFAULT_BUTTON_ENTRIES[4]
+
+
+def test_macros_page_skips_busy_cells_and_keeps_shared_macros(
+    make_window, qapp: QApplication
+) -> None:
+    fake = FakeTransport()
+    # Cell 1 already holds a macro that no button points at: it must not be overwritten.
+    orphan = MacroBlock.from_events((MacroEvent(129, 1, 0), MacroEvent(1, 1, 0)))
+    slot1 = macro_slot_address(1)
+    fake.memory[slot1 : slot1 + len(orphan.to_bytes())] = orphan.to_bytes()
+    window, service, transport = make_window(transport=fake)
+    assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
+    page = window.macros_page
+
+    page.select_button("main:4")
+    page.editor.setPlainText("1:1:0\n1:1:1")
+    page.save_button.click()
+    assert wait_until(
+        qapp,
+        lambda: (
+            not window._busy
+            and service.last_state is not None
+            and service.last_state.macros.maps[0].binding_at(4).slot == 2
+        ),
+    )
+    assert service.last_state.macros.slots[0].events == orphan.events
+
+    # Point main 5 at the same cell behind the page's back, then refresh.
+    main5_entry = PROFILE_ADDRESSES[0] + BUTTON_TABLE_OFFSET + 4 * 4
+    transport.memory[main5_entry : main5_entry + 4] = bytes((0x91, 1, 1, 0))
+    service.run(read_state, lambda result: service.publish(result), label="Refreshing...")
+    assert wait_until(
+        qapp,
+        lambda: service.last_state is not None and service.last_state.macros.maps[0].binding_at(5).slot == 2,
+    )
+    page.select_button("main:5")
+    assert page.editor.toPlainText() == "1:1:0\n1:1:1"
+
+    # Restoring main 5 must keep the shared cell because main 4 still uses it.
+    page.unbind_button.click()
+    assert wait_until(
+        qapp,
+        lambda: (
+            not window._busy
+            and service.last_state is not None
+            and service.last_state.macros.maps[0].binding_at(5).kind == "function"
+        ),
+    )
+    assert service.last_state.macros.slots[1].events == (MacroEvent(1, 1, 0), MacroEvent(1, 1, 1))
+    assert service.last_state.macros.maps[0].binding_at(4).slot == 2
+
+    # Once the last user is restored, the cell is cleared and can be reused.
+    page.select_button("main:4")
+    page.unbind_button.click()
+    assert wait_until(
+        qapp,
+        lambda: (
+            not window._busy
+            and service.last_state is not None
+            and service.last_state.macros.maps[0].binding_at(4).kind == "function"
+        ),
+    )
+    assert service.last_state.macros.slots[1].is_empty is True
+    page.editor.setPlainText("129:1:0\n1:1:0")
+    page.save_button.click()
+    assert wait_until(
+        qapp,
+        lambda: (
+            not window._busy
+            and service.last_state is not None
+            and service.last_state.macros.maps[0].binding_at(4).slot == 2
+        ),
+    )
+
+
+def test_macros_page_reports_when_all_cells_are_used(make_window, qapp: QApplication) -> None:
+    fake = FakeTransport()
+    block = MacroBlock.from_events((MacroEvent(1, 1, 0),)).to_bytes()
+    for slot in range(1, MACRO_SLOT_COUNT + 1):
+        address = macro_slot_address(slot)
+        fake.memory[address : address + len(block)] = block
+    window, service, _transport = make_window(transport=fake)
+    assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
+    page = window.macros_page
+
+    page.select_button("main:4")
+    page.editor.setPlainText("129:1:0\n1:1:0")
+    page.save_button.click()
+    assert window.banner.kind == "error"
+    assert "All 20 macro memory cells are in use" in window.banner.message.text()
+    assert not window._busy
+    assert service.last_state.macros.maps[0].binding_at(4).kind == "function"
+    assert page._dirty is True
 
 
 def test_macros_page_validation_import_clear_apply_and_backup(
@@ -729,11 +872,13 @@ def test_macros_page_validation_import_clear_apply_and_backup(
         "[Setting]\nMap_0=132\nDataL_0=40\nDataH_0=0\nMap_1=1\nDataL_1=1\nDataH_1=0\n",
         encoding="utf-8",
     )
+    page.select_button("main:4")
     page.import_msmacro(msmacro)
     assert page.editor.toPlainText() == "132:40:0\n1:1:0"
     assert page._dirty is True
     assert window.banner.kind == "info"
     assert "2 event(s)" in window.banner.message.text()
+    assert "Save & assign" in window.banner.message.text()
 
     page.save_macro()
     assert wait_until(
@@ -742,22 +887,22 @@ def test_macros_page_validation_import_clear_apply_and_backup(
             not window._busy
             and service.last_state is not None
             and service.last_state.macros.slots[0].events == (MacroEvent(132, 40, 0), MacroEvent(1, 1, 0))
+            and service.last_state.macros.maps[0].binding_at(4).slot == 1
         ),
     )
     assert window.banner.kind == "success"
 
+    # Clear blocks empties the editor without writing; nothing is saved until Save & assign.
     page.clear_button.click()
-    assert wait_until(
-        qapp,
-        lambda: (
-            not window._busy
-            and service.last_state is not None
-            and service.last_state.macros.slots[0].is_empty
-            and not service.last_state.macros.slots[0].is_unprogrammed
-        ),
+    assert page.block_list.count() == 0
+    assert page.editor.toPlainText() == ""
+    assert page._dirty is True
+    assert page.save_button.isEnabled() is False
+    assert page.editor_state.text() == "0 events \u00b7 edited"
+    assert service.last_state.macros.slots[0].events == (
+        MacroEvent(132, 40, 0),
+        MacroEvent(1, 1, 0),
     )
-    assert window.banner.message.text() == "Macro slot 1 was cleared."
-    assert page.slot_state.text() == "empty"
 
     page.apply_button.click()
     assert wait_until(
@@ -782,9 +927,9 @@ def test_macro_block_editor_adds_edits_reorders_and_saves(make_window, qapp: QAp
     assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
     page = window.macros_page
 
-    page.slot_table.setCurrentCell(4, 0)
-    assert page._selected_slot == 5
+    assert page.select_button("main:5") is True
     assert page.block_list.count() == 0
+    assert page.save_button.isEnabled() is False
     assert page.edit_button.isEnabled() is False
     assert page.delete_button.isEnabled() is False
     assert page.raw_panel.isHidden() is True
@@ -807,7 +952,7 @@ def test_macro_block_editor_adds_edits_reorders_and_saves(make_window, qapp: QAp
     assert page._dirty is True
     assert page.save_button.isEnabled() is True
     assert page.editor.toPlainText() == "129:1:0\n6:5:0\n1:1:0"
-    assert page.slot_state.text() == "3 events \u00b7 edited"
+    assert page.editor_state.text() == "3 events \u00b7 new macro"
     assert page.block_list.current_row() == 2
 
     # Add the ordinary keyboard key X (usage 0x1B): down, up.
@@ -919,15 +1064,16 @@ def test_macro_block_editor_adds_edits_reorders_and_saves(make_window, qapp: QAp
         lambda: (
             not window._busy
             and service.last_state is not None
-            and service.last_state.macros.slots[4].events == expected
+            and service.last_state.macros.maps[0].binding_at(5).slot == 1
         ),
     )
+    assert service.last_state.macros.slots[0].events == expected
     assert page._dirty is False
     assert page.save_button.isEnabled() is False
-    assert page.slot_state.text() == "6 events"
-    assert page.slot_table.item(4, 1).text() == "6"
+    assert page.editor_state.text() == "6 events"
+    assert page.button_table.item(4, 1).text() == "macro \u00b7 6 events"
     assert window.banner.kind == "success"
-    assert window.banner.message.text() == "Macro slot 5 was written and verified."
+    assert "main 5: macro saved and assigned (6 events, repeat \u00d71)" in window.banner.message.text()
 
 
 def test_macro_raw_mode_syncs_blocks_and_reports_errors(make_window, qapp: QApplication) -> None:
@@ -949,7 +1095,7 @@ def test_macro_raw_mode_syncs_blocks_and_reports_errors(make_window, qapp: QAppl
     page.editor.setPlainText("129:1:0\nbogus")
     assert page.raw_error_label.isHidden() is False
     assert "line 2" in page.raw_error_label.text()
-    assert page.slot_state.text() == "invalid raw text"
+    assert page.editor_state.text() == "invalid raw text"
     # The last valid blocks stay on screen until the text parses again.
     assert page.block_list.count() == 4
     page.save_button.click()
@@ -960,7 +1106,7 @@ def test_macro_raw_mode_syncs_blocks_and_reports_errors(make_window, qapp: QAppl
     page.editor.setPlainText("132:27:0\n4:27:0")
     assert page.raw_error_label.isHidden() is True
     assert page.block_list.events() == [MacroEvent(132, 27, 0), MacroEvent(4, 27, 0)]
-    assert page.slot_state.text() == "2 events \u00b7 edited"
+    assert page.editor_state.text() == "2 events \u00b7 new macro"
 
 
 def test_block_dialog_builds_each_block_kind(qapp: QApplication) -> None:
@@ -1132,5 +1278,6 @@ def test_overview_mouse_click_opens_macro_binding(make_window, qapp: QApplicatio
     window.overview.mouse_view.buttonActivated.emit("side:5")
     assert window.stack.currentIndex() == 3
     assert window._nav_buttons[3].isChecked() is True
-    assert window.macros_page.button_combo.currentData() == "side:5"
+    assert window.macros_page.selected_button == "side:5"
+    assert window.macros_page.button_table.currentRow() == 10
     assert window.overview.mouse_view._active == "side:5"

@@ -1,16 +1,21 @@
-"""Macros page: block editor for the twenty hardware slots and button bindings."""
+"""Macros page: pick a physical button, build its macro and assign it in one step.
+
+The firmware keeps macros in twenty shared memory cells ("slots") and each
+button map entry points at one of them. That indirection is an implementation
+detail: the user picks a button, edits its blocks and presses *Save & assign*;
+the page allocates or reuses a cell automatically.
+"""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import QSize, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
     QDialog,
     QFileDialog,
-    QGridLayout,
     QHBoxLayout,
     QHeaderView,
     QPlainTextEdit,
@@ -25,10 +30,10 @@ from PySide6.QtWidgets import (
 from ..device import Mouse
 from ..macro import (
     MACRO_SLOT_COUNT,
+    ButtonBinding,
     MacroBlock,
     MacroEvent,
     load_msmacro,
-    macro_slot_address,
     parse_button,
 )
 from ..macro_blocks import classify_event
@@ -43,13 +48,13 @@ BUTTON_LABELS: dict[str, str] = {
     "main:2": "Main 2 \u00b7 right click",
     "main:3": "Main 3 \u00b7 middle click",
     "main:4": "Main 4 \u00b7 DPI function",
-    "main:5": "Main 5 \u00b7 factory function 8A",
-    "main:6": "Main 6 \u00b7 factory function 89",
+    "main:5": "Main 5 \u00b7 function 8A",
+    "main:6": "Main 6 \u00b7 function 89",
     "side:1": "Side 1 \u00b7 key 1",
     "side:2": "Side 2 \u00b7 key 2",
     "side:3": "Side 3 \u00b7 key 3",
     "side:4": "Side 4 \u00b7 key 4",
-    "side:5": "Side 5 \u00b7 key 5 (numeric side button)",
+    "side:5": "Side 5 \u00b7 key 5",
     "side:6": "Side 6 \u00b7 key 6",
     "side:7": "Side 7 \u00b7 key 7",
     "side:8": "Side 8 \u00b7 key 8",
@@ -57,9 +62,15 @@ BUTTON_LABELS: dict[str, str] = {
     "side:10": "Side 10 \u00b7 key 0",
     "side:11": "Side 11 \u00b7 keypad +",
     "side:12": "Side 12 \u00b7 keypad -",
-    "extra:1": "Extra 1 \u00b7 factory function 8B",
-    "extra:2": "Extra 2 \u00b7 factory function 8C",
+    "extra:1": "Extra 1 \u00b7 function 8B",
+    "extra:2": "Extra 2 \u00b7 function 8C",
 }
+
+#: Button tokens in canonical hardware order (canonical IDs 1..20).
+_BUTTON_TOKENS: tuple[str, ...] = tuple(
+    f"{parse_button(button_id).group}:{parse_button(button_id).number}"
+    for button_id in range(1, 21)
+)
 
 _EDITOR_PLACEHOLDER = (
     "One raw event per line, for example:\n"
@@ -77,8 +88,13 @@ _RAW_HINT = (
 )
 
 _BUTTON1_WARNING = (
-    "Main 1 is left click: binding a macro replaces normal clicking. "
+    "Main 1 is left click: assigning a macro replaces normal clicking. "
     "Restore factory function puts 0x81 (left click) back safely."
+)
+
+_NO_FREE_CELL = (
+    "All 20 macro memory cells are in use. Restore another button to its factory "
+    "function to free a cell, then try again."
 )
 
 
@@ -116,8 +132,18 @@ def _events_label(count: int) -> str:
     return f"{count} event" + ("" if count == 1 else "s")
 
 
+def _binding_summary(binding: ButtonBinding, block: MacroBlock | None) -> str:
+    """One-line description of what a button currently does."""
+    if binding.macro is None:
+        return binding.label
+    loops = "" if binding.macro.loops == 1 else f" \u00b7 repeat \u00d7{binding.macro.loops}"
+    if block is None or not block.events:
+        return "empty macro" + loops
+    return f"macro \u00b7 {_events_label(len(block.events))}{loops}"
+
+
 class MacrosPage(QWidget):
-    """Editor for the hardware macro slots and per-profile button bindings."""
+    """Button-first macro editor: pick a button, build blocks, save and assign."""
 
     message = Signal(str, str)
 
@@ -128,9 +154,11 @@ class MacrosPage(QWidget):
         self._connected = False
         self._busy = False
         self._loading = False
-        self._selected_slot = 1
+        self._selected_button = _BUTTON_TOKENS[0]
         self._dirty = False
+        self._loops_touched = False
         self._raw_error = ""
+        self._loaded_key: tuple[str, int, tuple[MacroEvent, ...]] | None = None
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(28, 24, 28, 24)
@@ -138,11 +166,12 @@ class MacrosPage(QWidget):
 
         header = PageHeader(
             "Macros & buttons",
-            "Build a macro from mouse buttons, keyboard keys, moves and delays, write it to one of "
-            "the twenty hardware slots, then bind any physical button to run that slot.",
+            "Pick a button, build what it should do from mouse, keyboard, move and delay "
+            "blocks, then press Save & assign. x39ctl stores the macro and binds the button "
+            "for you.",
         )
         self.backup_button = make_button(
-            "Backup maps", variant="ghost", tooltip="Save all button maps and macro slots to a JSON file"
+            "Backup maps", variant="ghost", tooltip="Save all button maps and macro cells to a JSON file"
         )
         self.apply_button = make_button(
             "Apply all", variant="primary", tooltip="Re-send maps, lighting and macros to the mouse"
@@ -156,45 +185,59 @@ class MacrosPage(QWidget):
         body = QHBoxLayout()
         body.setSpacing(14)
 
-        # -- macro slot list ------------------------------------------------
-        slots_card = Card()
-        slots_layout = QVBoxLayout(slots_card)
-        slots_layout.setContentsMargins(14, 15, 12, 15)
-        slots_layout.setSpacing(10)
-        slots_layout.addWidget(make_label("Macro slots", "h3"))
-        slots_layout.addWidget(
+        # -- button list ----------------------------------------------------
+        buttons_card = Card()
+        buttons_layout = QVBoxLayout(buttons_card)
+        buttons_layout.setContentsMargins(14, 15, 12, 15)
+        buttons_layout.setSpacing(10)
+
+        profile_row = QHBoxLayout()
+        profile_row.setContentsMargins(0, 0, 0, 0)
+        profile_row.setSpacing(8)
+        profile_row.addWidget(make_label("PROFILE", "eyebrow"))
+        self.profile_combo = QComboBox()
+        self.profile_combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.profile_combo.setMinimumContentsLength(9)
+        for profile in range(PROFILE_COUNT):
+            self.profile_combo.addItem(f"Profile {profile + 1}", profile)
+        self.profile_combo.currentIndexChanged.connect(self._on_profile_changed)
+        profile_row.addWidget(self.profile_combo, 1)
+        buttons_layout.addLayout(profile_row)
+        buttons_layout.addWidget(
             make_label(
-                "Pick a slot to edit it. \u201cUsed by\u201d names the profile and button that run it.",
+                "Choose a button on the left. Its macro opens in the editor; any change is "
+                "written to the mouse only when you press Save & assign.",
                 "dim",
                 wrap=True,
             )
         )
-        self.slot_table = QTableWidget(MACRO_SLOT_COUNT, 4)
-        self.slot_table.setHorizontalHeaderLabels(["Slot", "Events", "Used by", "Summary"])
-        self.slot_table.verticalHeader().setVisible(False)
-        self.slot_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.slot_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.slot_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.slot_table.setShowGrid(False)
-        self.slot_table.setAlternatingRowColors(True)
-        self.slot_table.setProperty("dense", True)
-        self.slot_table.setMinimumHeight(430)
-        self.slot_table.setMinimumWidth(300)
-        header_view = self.slot_table.horizontalHeader()
-        header_view.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+
+        self.button_table = QTableWidget(len(_BUTTON_TOKENS), 2)
+        self.button_table.setHorizontalHeaderLabels(["Button", "Action"])
+        self.button_table.verticalHeader().setVisible(False)
+        self.button_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.button_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.button_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.button_table.setShowGrid(False)
+        self.button_table.setAlternatingRowColors(True)
+        self.button_table.setProperty("dense", True)
+        self.button_table.setMinimumHeight(430)
+        self.button_table.setMinimumWidth(300)
+        header_view = self.button_table.horizontalHeader()
+        header_view.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         header_view.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        header_view.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        header_view.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
-        self.slot_table.currentCellChanged.connect(
-            lambda row, _column, _prev_row, _prev_column: self._select_slot(row)
+        self.button_table.currentCellChanged.connect(
+            lambda row, _column, _prev_row, _prev_column: self._on_button_row_changed(row)
         )
-        slots_layout.addWidget(self.slot_table, 1)
-        body.addWidget(slots_card, 5)
+        buttons_layout.addWidget(self.button_table, 1)
+        body.addWidget(buttons_card, 5)
 
         right = QVBoxLayout()
         right.setSpacing(14)
 
-        # -- slot editor ----------------------------------------------------
+        # -- macro editor ---------------------------------------------------
         editor_card = Card()
         editor_layout = QVBoxLayout(editor_card)
         editor_layout.setContentsMargins(18, 14, 18, 15)
@@ -202,12 +245,15 @@ class MacrosPage(QWidget):
 
         title_row = QHBoxLayout()
         title_row.setContentsMargins(0, 0, 0, 0)
-        self.slot_title = make_label("Slot 1", "h3")
-        self.slot_state = make_label("No device", "chip")
-        title_row.addWidget(self.slot_title)
+        self.button_title = make_label("Main 1", "h3")
+        self.editor_state = make_label("No device", "chip")
+        title_row.addWidget(self.button_title)
         title_row.addStretch(1)
-        title_row.addWidget(self.slot_state)
+        title_row.addWidget(self.editor_state)
         editor_layout.addLayout(title_row)
+
+        self.binding_status = make_label("No device", "muted", wrap=True)
+        editor_layout.addWidget(self.binding_status)
         editor_layout.addWidget(Divider())
 
         add_row = QHBoxLayout()
@@ -305,12 +351,15 @@ class MacrosPage(QWidget):
             variant="ghost",
             tooltip="Load events from a vendor .MSMACRO macro file into the editor",
         )
-        self.clear_button = make_button("Clear slot", tooltip="Replace the slot with an empty macro")
+        self.clear_button = make_button(
+            "Clear blocks", tooltip="Remove all blocks from the editor (not saved until Save & assign)"
+        )
         self.save_button = make_action(
-            "Save macro", tooltip="Write the events to the selected slot and verify"
+            "Save & assign",
+            tooltip="Store this macro in the mouse and assign it to the selected button",
         )
         self.import_button.clicked.connect(self._choose_msmacro)
-        self.clear_button.clicked.connect(self._clear_macro)
+        self.clear_button.clicked.connect(self._clear_blocks)
         self.save_button.clicked.connect(self._save_macro)
         editor_actions.addWidget(self.raw_toggle)
         editor_actions.addWidget(self.import_button)
@@ -318,85 +367,40 @@ class MacrosPage(QWidget):
         editor_actions.addWidget(self.clear_button)
         editor_actions.addWidget(self.save_button)
         editor_layout.addLayout(editor_actions)
-        right.addWidget(editor_card, 0)
 
-        # -- button binding --------------------------------------------------
-        bind_card = Card()
-        bind_layout = QVBoxLayout(bind_card)
-        bind_layout.setContentsMargins(18, 13, 18, 14)
-        bind_layout.setSpacing(9)
-        bind_title = QHBoxLayout()
-        bind_title.setContentsMargins(0, 0, 0, 0)
-        bind_title.setSpacing(10)
-        bind_title.addWidget(make_label("Button binding", "h3"))
-        bind_title.addStretch(1)
-        self.binding_status = make_label("No device", "muted")
-        bind_title.addWidget(self.binding_status)
-        bind_layout.addLayout(bind_title)
-
-        grid = QGridLayout()
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(10)
-        grid.setVerticalSpacing(8)
-
-        grid.addWidget(make_label("PROFILE", "eyebrow"), 0, 0)
-        self.profile_combo = QComboBox()
-        self.profile_combo.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
-        )
-        self.profile_combo.setMinimumContentsLength(9)
-        for profile in range(PROFILE_COUNT):
-            self.profile_combo.addItem(f"Profile {profile + 1}", profile)
-        self.profile_combo.currentIndexChanged.connect(self._on_binding_choice)
-        grid.addWidget(self.profile_combo, 0, 1)
-
-        grid.addWidget(make_label("BUTTON", "eyebrow"), 0, 2)
-        self.button_combo = QComboBox()
-        self.button_combo.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
-        )
-        self.button_combo.setMinimumContentsLength(11)
-        for token, label in BUTTON_LABELS.items():
-            self.button_combo.addItem(label, token)
-            self.button_combo.setItemData(
-                self.button_combo.count() - 1, label, Qt.ItemDataRole.ToolTipRole
-            )
-        self.button_combo.currentIndexChanged.connect(self._on_binding_choice)
-        grid.addWidget(self.button_combo, 0, 3)
-
-        grid.addWidget(make_label("REPEAT", "eyebrow"), 1, 0)
+        repeat_row = QHBoxLayout()
+        repeat_row.setContentsMargins(0, 0, 0, 0)
+        repeat_row.setSpacing(8)
+        repeat_row.addWidget(make_label("REPEAT", "eyebrow"))
         self.loops_spin = QSpinBox()
         self.loops_spin.setRange(1, 255)
         self.loops_spin.setValue(1)
         self.loops_spin.setSuffix("x")
         self.loops_spin.setToolTip("How many times the macro runs each time the button is pressed")
-        grid.addWidget(self.loops_spin, 1, 1)
-        grid.setColumnStretch(1, 1)
-        grid.setColumnStretch(3, 1)
-        bind_layout.addLayout(grid)
+        self.loops_spin.valueChanged.connect(self._on_loops_changed)
+        repeat_row.addWidget(self.loops_spin)
+        repeat_row.addWidget(
+            make_label("Runs per button press.", "dim"),
+            1,
+        )
+        repeat_row.addStretch(1)
+        editor_layout.addLayout(repeat_row)
 
         bind_buttons = QHBoxLayout()
         bind_buttons.setContentsMargins(0, 0, 0, 0)
         bind_buttons.setSpacing(8)
-        self.bind_button = make_button(
-            "Bind to selected slot",
-            variant="primary",
-            tooltip="Bind this button to the macro slot on the left",
-        )
-        self.unbind_button = make_button(
-            "Restore factory function", tooltip="Restore the default action of this button"
-        )
-        self.bind_button.clicked.connect(self._bind)
-        self.unbind_button.clicked.connect(self._unbind)
-        bind_buttons.addStretch(1)
-        bind_buttons.addWidget(self.unbind_button)
-        bind_buttons.addWidget(self.bind_button)
-        bind_layout.addLayout(bind_buttons)
-
         self.left_warning = make_label(_BUTTON1_WARNING, "dim", wrap=True)
         self.left_warning.hide()
-        bind_layout.addWidget(self.left_warning)
-        right.addWidget(bind_card)
+        self.unbind_button = make_button(
+            "Restore factory function", tooltip="Remove this button's macro and restore its default action"
+        )
+        self.unbind_button.clicked.connect(self._unbind)
+        bind_buttons.addWidget(self.left_warning, 1)
+        bind_buttons.addStretch(0)
+        bind_buttons.addWidget(self.unbind_button)
+        editor_layout.addLayout(bind_buttons)
+
+        right.addWidget(editor_card, 0)
         right.addStretch(1)
 
         body.addLayout(right, 7)
@@ -405,72 +409,103 @@ class MacrosPage(QWidget):
 
         self._show_empty()
 
+    # -- selection ---------------------------------------------------------
+    @property
+    def selected_button(self) -> str:
+        """Token of the button whose macro is open in the editor."""
+        return self._selected_button
+
+    @property
+    def selected_slot(self) -> int | None:
+        """Hardware cell currently backing the selected button, if it has a macro."""
+        binding = self._current_binding()
+        return binding.slot if binding is not None else None
+
     def select_button(self, token: str) -> bool:
-        """Select the binding editor entry for *token* (for example ``side:5``)."""
-        index = self.button_combo.findData(token)
-        if index < 0:
+        """Select the button *token* (for example ``side:5``) in the button list."""
+        try:
+            ref = parse_button(token)
+        except ValueError:
             return False
-        self.button_combo.setCurrentIndex(index)
+        canonical = f"{ref.group}:{ref.number}"
+        row = _BUTTON_TOKENS.index(canonical)
+        if self.button_table.currentRow() != row:
+            self.button_table.setCurrentCell(row, 0)
+        if self._selected_button != canonical:
+            # The table may be disabled (no device); activate the button directly.
+            self._activate_button(canonical)
         return True
+
+    def _on_button_row_changed(self, row: int) -> None:
+        if self._loading or not 0 <= row < len(_BUTTON_TOKENS):
+            return
+        token = _BUTTON_TOKENS[row]
+        if token != self._selected_button:
+            self._activate_button(token)
+
+    def _activate_button(self, token: str) -> None:
+        self._selected_button = token
+        self._raw_error = ""
+        self._dirty = False
+        self._loops_touched = False
+        self._load_selected(force=True)
+
+    def _on_profile_changed(self, _index: int = -1) -> None:
+        if self._loading:
+            return
+        self._raw_error = ""
+        self._dirty = False
+        self._loops_touched = False
+        self._refresh_button_table()
+        self._load_selected(force=True)
+
+    def _current_binding(self) -> ButtonBinding | None:
+        if self._state is None:
+            return None
+        profile = int(self.profile_combo.currentData())
+        return self._state.macros.maps[profile].binding_at(self._selected_button)
+
+    def _current_block(self, binding: ButtonBinding | None = None) -> MacroBlock | None:
+        binding = binding if binding is not None else self._current_binding()
+        if binding is None or binding.slot is None or self._state is None:
+            return None
+        return self._state.macros.slots[binding.slot - 1]
 
     # -- state -------------------------------------------------------------
     def apply_state(self, state: DeviceState) -> None:
         self._connected = True
         self._state = state
-        info = state.macros
-        usage = info.slot_usage()
         self._loading = True
         try:
-            for index in range(MACRO_SLOT_COUNT):
-                slot = index + 1
-                block = info.slots[index]
-                used = (
-                    ", ".join(
-                        f"p{profile + 1}:{parse_button(button).short}"
-                        for profile, button in usage.get(slot, ())
-                    )
-                    or "\u2014"
-                )
-                if block.is_unprogrammed:
-                    summary = "(unprogrammed)"
-                elif block.is_empty:
-                    summary = "(empty)"
-                else:
-                    summary = ", ".join(
-                        f"{event.map}:{event.data_lo}:{event.data_hi}"
-                        for event in block.events[:2]
-                    )
-                    if len(block.events) > 2:
-                        summary += f" \u2026 +{len(block.events) - 2}"
-                values = (str(slot), str(len(block.events)), used, summary)
-                for column, value in enumerate(values):
-                    item = QTableWidgetItem(value)
-                    if column in (0, 1):
-                        item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-                    item.setToolTip(value)
-                    self.slot_table.setItem(index, column, item)
-
-            current = self.profile_combo.currentData()
             for profile in range(PROFILE_COUNT):
                 label = f"Profile {profile + 1}"
                 if profile == state.active_profile:
                     label += " (active)"
                 self.profile_combo.setItemText(profile, label)
-            if current is not None:
-                self.profile_combo.setCurrentIndex(int(current))
-            self.slot_table.setCurrentCell(self._selected_slot - 1, 0)
-            self._refresh_editor(force=False)
+            self._refresh_button_table()
+            row = _BUTTON_TOKENS.index(self._selected_button)
+            if self.button_table.currentRow() != row:
+                self.button_table.setCurrentCell(row, 0)
         finally:
             self._loading = False
-        self._update_binding_status()
-        self._update_enabled()
+        binding = self._current_binding()
+        if not self._loops_touched:
+            was_loading = self._loading
+            self._loading = True
+            try:
+                self.loops_spin.setValue(binding.loops if binding and binding.loops else 1)
+            finally:
+                self._loading = was_loading
+        self._load_selected(force=False)
 
     def set_connected(self, connected: bool) -> None:
         self._connected = connected
         if not connected:
             self._state = None
             self._dirty = False
+            self._loops_touched = False
             self._raw_error = ""
+            self._loaded_key = None
             self._show_empty()
 
     def set_busy(self, busy: bool) -> None:
@@ -481,28 +516,43 @@ class MacrosPage(QWidget):
     def _show_empty(self) -> None:
         self._loading = True
         try:
-            self.slot_table.clearContents()
-            self.slot_table.setRowCount(0)
-            self.slot_table.setRowCount(MACRO_SLOT_COUNT)
-            for index in range(MACRO_SLOT_COUNT):
-                for column in range(4):
-                    item = QTableWidgetItem("\u2014" if column != 0 else str(index + 1))
-                    if column in (0, 1):
-                        item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-                    self.slot_table.setItem(index, column, item)
+            self.button_table.clearContents()
+            self.button_table.setRowCount(len(_BUTTON_TOKENS))
+            for row, token in enumerate(_BUTTON_TOKENS):
+                name_item = QTableWidgetItem(BUTTON_LABELS[token])
+                action_item = QTableWidgetItem("\u2014")
+                self.button_table.setItem(row, 0, name_item)
+                self.button_table.setItem(row, 1, action_item)
         finally:
             self._loading = False
+        self._loaded_key = None
         self._set_events([], dirty=False)
-        self.slot_title.setText(f"Slot {self._selected_slot}")
-        self.slot_state.setText("No device")
+        self.button_title.setText(BUTTON_LABELS[self._selected_button])
+        self.editor_state.setText("No device")
         self.binding_status.setText("Connect the mouse to read its macros.")
         self.left_warning.hide()
         self._update_enabled()
 
-    def _slot_block(self) -> MacroBlock | None:
+    def _refresh_button_table(self) -> None:
         if self._state is None:
-            return None
-        return self._state.macros.slots[self._selected_slot - 1]
+            return
+        profile = int(self.profile_combo.currentData())
+        info = self._state.macros
+        button_map = info.maps[profile]
+        for row, token in enumerate(_BUTTON_TOKENS):
+            ref = parse_button(token)
+            binding = button_map.binding_at(ref)
+            block = info.slots[binding.slot - 1] if binding.slot is not None else None
+            action = _binding_summary(binding, block)
+            action_item = self.button_table.item(row, 1)
+            if action_item is None:
+                action_item = QTableWidgetItem()
+                self.button_table.setItem(row, 1, action_item)
+            action_item.setText(action)
+            action_item.setToolTip(action)
+            name_item = self.button_table.item(row, 0)
+            if name_item is not None:
+                name_item.setToolTip(f"{ref.name} ({ref.short})")
 
     def _set_events(
         self,
@@ -525,31 +575,54 @@ class MacrosPage(QWidget):
         self._dirty = dirty
         self._raw_error = ""
         self._update_raw_error()
-        self._update_slot_header()
+        self._update_header()
         self._update_block_actions()
         self._update_enabled()
 
-    def _refresh_editor(self, *, force: bool) -> None:
-        block = self._slot_block()
-        if block is None:
+    def _load_selected(self, *, force: bool) -> None:
+        binding = self._current_binding()
+        block = self._current_block(binding)
+        events = list(block.events) if block is not None and not block.is_unprogrammed else []
+        profile = int(self.profile_combo.currentData())
+        key = (self._selected_button, profile, tuple(events))
+        if not force and (self._dirty or key == self._loaded_key):
+            self._update_header()
+            self._update_binding_status()
+            self._update_enabled()
             return
-        if self._dirty and not force:
-            self._update_slot_header(block)
-            return
-        self._set_events(list(block.events), dirty=False)
+        self._loaded_key = key
+        self._dirty = False
+        self._raw_error = ""
+        self._loops_touched = False
+        was_loading = self._loading
+        self._loading = True
+        try:
+            self.loops_spin.setValue(binding.loops if binding is not None and binding.loops else 1)
+        finally:
+            self._loading = was_loading
+        self._set_events(events, dirty=False)
+        self._update_header()
+        self._update_binding_status()
+        self._update_enabled()
 
-    def _update_slot_header(self, block: MacroBlock | None = None) -> None:
-        block = block or self._slot_block()
-        address = macro_slot_address(self._selected_slot)
-        self.slot_title.setText(f"Slot {self._selected_slot} \u00b7 0x{address:04X}")
-        if block is None:
-            self.slot_state.setText("No device")
+    def _update_header(self) -> None:
+        binding = self._current_binding()
+        block = self._current_block(binding)
+        count = self.block_list.count()
+        self.button_title.setText(BUTTON_LABELS[self._selected_button])
+        if self._state is None:
+            self.editor_state.setText("No device")
         elif self._raw_error:
-            self.slot_state.setText("invalid raw text")
-        elif self._dirty:
-            self.slot_state.setText(f"{_events_label(self.block_list.count())} \u00b7 edited")
+            self.editor_state.setText("invalid raw text")
+        elif binding is not None and binding.macro is not None:
+            if self._dirty or self._loops_touched:
+                self.editor_state.setText(f"{_events_label(count)} \u00b7 edited")
+            elif block is not None:
+                self.editor_state.setText(_slot_state(block))
+        elif self._dirty or count:
+            self.editor_state.setText(f"{_events_label(count)} \u00b7 new macro")
         else:
-            self.slot_state.setText(_slot_state(block))
+            self.editor_state.setText("no macro yet")
 
     def _update_raw_error(self) -> None:
         if self._raw_error:
@@ -558,14 +631,21 @@ class MacrosPage(QWidget):
         else:
             self.raw_error_label.hide()
 
-    def _select_slot(self, row: int) -> None:
-        if self._loading or row < 0 or row >= MACRO_SLOT_COUNT:
+    def _update_binding_status(self) -> None:
+        if self._state is None:
+            self.binding_status.setText("Connect the mouse to read its macros.")
+            self.left_warning.hide()
             return
-        self._selected_slot = row + 1
-        self._dirty = False
-        self._raw_error = ""
-        self._refresh_editor(force=True)
-        self._update_enabled()
+        profile = int(self.profile_combo.currentData())
+        ref = parse_button(self._selected_button)
+        binding = self._state.macros.maps[profile].binding_at(ref)
+        block = self._current_block(binding)
+        summary = _binding_summary(binding, block)
+        text = f"Profile {profile + 1} \u00b7 {ref.name}: {summary}"
+        if binding.macro is not None:
+            text += f" \u00b7 cell {binding.macro.slot} of {MACRO_SLOT_COUNT}"
+        self.binding_status.setText(text)
+        self.left_warning.setVisible(ref.id == 1)
 
     def _on_editor_changed(self) -> None:
         if self._loading:
@@ -576,7 +656,7 @@ class MacrosPage(QWidget):
             self._raw_error = f"Raw events error: {exc}"
             self._dirty = True
             self._update_raw_error()
-            self._update_slot_header()
+            self._update_header()
             self._update_enabled()
             return
         self._raw_error = ""
@@ -586,8 +666,15 @@ class MacrosPage(QWidget):
         if events and row >= 0:
             self.block_list.select_row(min(row, len(events) - 1))
         self._dirty = True
-        self._update_slot_header()
+        self._update_header()
         self._update_block_actions()
+        self._update_enabled()
+
+    def _on_loops_changed(self, _value: int) -> None:
+        if self._loading:
+            return
+        self._loops_touched = True
+        self._update_header()
         self._update_enabled()
 
     def _sync_editor_from_blocks(self) -> None:
@@ -601,28 +688,12 @@ class MacrosPage(QWidget):
         self._raw_error = ""
         self._update_raw_error()
         self._dirty = True
-        self._update_slot_header()
+        self._update_header()
         self._update_block_actions()
         self._update_enabled()
 
     def _on_raw_toggled(self, checked: bool) -> None:
         self.raw_panel.setVisible(bool(checked))
-
-    def _on_binding_choice(self, _index: int = -1) -> None:
-        if self._loading:
-            return
-        self._update_binding_status()
-
-    def _update_binding_status(self) -> None:
-        if self._state is None:
-            self.binding_status.setText("Connect the mouse to read its macros.")
-            self.left_warning.hide()
-            return
-        profile = int(self.profile_combo.currentData())
-        ref = parse_button(str(self.button_combo.currentData()))
-        binding = self._state.macros.maps[profile].binding_at(ref)
-        self.binding_status.setText(f"Profile {profile + 1} \u00b7 {ref.name}: {binding.label}")
-        self.left_warning.setVisible(ref.id == 1)
 
     def _update_block_actions(self) -> None:
         editable = self._connected and not self._busy
@@ -637,20 +708,30 @@ class MacrosPage(QWidget):
     def _update_enabled(self) -> None:
         editable = self._connected and not self._busy
         has_device = self._connected
-        self.slot_table.setEnabled(has_device)
+        binding = self._current_binding()
+        has_events = self.block_list.count() > 0
+        loops_changed = (
+            binding is not None
+            and binding.macro is not None
+            and int(self.loops_spin.value()) != binding.macro.loops
+        )
+        is_macro = binding is not None and binding.macro is not None
+        can_save = editable and (
+            (has_events and (self._dirty or not is_macro or loops_changed))
+            or bool(self._raw_error)
+        )
+        self.button_table.setEnabled(has_device)
         self.block_list.setEnabled(editable)
         for button in self.add_buttons.values():
             button.setEnabled(editable)
         self.raw_toggle.setEnabled(editable)
         self.editor.setEnabled(editable)
         self.import_button.setEnabled(editable)
-        self.clear_button.setEnabled(editable)
-        self.save_button.setEnabled(editable and self._dirty)
+        self.clear_button.setEnabled(editable and has_events)
+        self.save_button.setEnabled(can_save)
         self.profile_combo.setEnabled(editable)
-        self.button_combo.setEnabled(editable)
         self.loops_spin.setEnabled(editable)
-        self.bind_button.setEnabled(editable)
-        self.unbind_button.setEnabled(editable)
+        self.unbind_button.setEnabled(editable and binding is not None and not binding.is_default)
         self.apply_button.setEnabled(editable)
         self.backup_button.setEnabled(editable)
         self._update_block_actions()
@@ -731,48 +812,69 @@ class MacrosPage(QWidget):
             self.message.emit("error", f"Invalid macro events: {exc}")
             return None
 
+    def _allocate_slot(self) -> int | None:
+        """First hardware cell that is neither bound to a button nor holds data."""
+        if self._state is None:
+            return None
+        info = self._state.macros
+        used = set(info.slot_usage())
+        for slot in range(1, MACRO_SLOT_COUNT + 1):
+            if slot in used:
+                continue
+            block = info.slots[slot - 1]
+            if block.is_unprogrammed or block.is_empty:
+                return slot
+        return None
+
     def save_macro(self) -> None:
-        """Write the editor contents to the selected macro slot."""
+        """Store the editor blocks in the mouse and assign them to the selected button."""
         if not self._connected or self._busy:
             return
         events = self._parse_editor()
         if events is None:
             return
-        slot = self._selected_slot
+        if not events:
+            self.message.emit("warning", "Add at least one block before assigning the macro.")
+            return
+        profile = int(self.profile_combo.currentData())
+        ref = parse_button(self._selected_button)
+        binding = self._current_binding()
+        slot = binding.slot if binding is not None and binding.slot is not None else None
+        if slot is None:
+            slot = self._allocate_slot()
+        if slot is None:
+            self.message.emit("error", _NO_FREE_CELL)
+            return
+        loops = int(self.loops_spin.value())
 
         def work(mouse: Mouse) -> DeviceState:
             mouse.macros.set_slot(slot, events)
+            mouse.macros.bind(ref, slot, loops, profile=profile)
             return read_state(mouse)
 
-        self.service.run(
-            work,
-            lambda result: self._on_macro_written(
-                result, f"Macro slot {slot} was written and verified.", flash=True
-            ),
-            label=f"Writing macro slot {slot}...",
-        )
+        def done(result: object) -> None:
+            self._dirty = False
+            self._loops_touched = False
+            self._loaded_key = None
+            text = (
+                f"Profile {profile + 1} \u00b7 {ref.name}: macro saved and assigned "
+                f"({_events_label(len(events))}, repeat \u00d7{loops})."
+            )
+            self._on_macro_written(result, text, flash=True)
+
+        self.service.run(work, done, label=f"Saving macro for {ref.name}...")
 
     def _save_macro(self) -> None:
         self.save_macro()
 
-    def clear_macro(self) -> None:
-        """Replace the selected macro slot with an empty macro."""
+    def clear_blocks(self) -> None:
+        """Empty the editor for the selected button (not written until Save & assign)."""
         if not self._connected or self._busy:
             return
-        slot = self._selected_slot
+        self._set_events([], dirty=True)
 
-        def work(mouse: Mouse) -> DeviceState:
-            mouse.macros.clear_slot(slot)
-            return read_state(mouse)
-
-        self.service.run(
-            work,
-            lambda result: self._on_macro_written(result, f"Macro slot {slot} was cleared."),
-            label=f"Clearing macro slot {slot}...",
-        )
-
-    def _clear_macro(self) -> None:
-        self.clear_macro()
+    def _clear_blocks(self) -> None:
+        self.clear_blocks()
 
     def import_msmacro(self, path: Path | str) -> None:
         """Load a vendor ``.MSMACRO`` file into the editor (does not write to the mouse)."""
@@ -786,7 +888,8 @@ class MacrosPage(QWidget):
         )
         self.message.emit(
             "info",
-            f"Loaded {len(events)} event(s) from {Path(path).name}. Review them, then press Save macro.",
+            f"Loaded {len(events)} event(s) from {Path(path).name}. "
+            "Review them, then press Save & assign.",
         )
 
     def _choose_msmacro(self) -> None:
@@ -799,48 +902,39 @@ class MacrosPage(QWidget):
         if path:
             self.import_msmacro(path)
 
-    def bind(self) -> None:
-        """Bind the chosen button to the selected macro slot (applies immediately)."""
-        if not self._connected or self._busy:
-            return
-        slot = self._selected_slot
-        ref = parse_button(str(self.button_combo.currentData()))
-        loops = int(self.loops_spin.value())
-        profile = int(self.profile_combo.currentData())
-
-        def work(mouse: Mouse) -> DeviceState:
-            mouse.macros.bind(ref, slot, loops, profile=profile)
-            return read_state(mouse)
-
-        self.service.run(
-            work,
-            lambda result: self._on_result(
-                result, f"Profile {profile + 1} {ref.name} is now bound to macro slot {slot}."
-            ),
-            label=f"Binding {ref.name}...",
-        )
-
-    def _bind(self) -> None:
-        self.bind()
-
     def unbind(self) -> None:
-        """Restore the factory function of the chosen button (applies immediately)."""
+        """Restore the factory function of the selected button (applies immediately)."""
         if not self._connected or self._busy:
             return
-        ref = parse_button(str(self.button_combo.currentData()))
         profile = int(self.profile_combo.currentData())
+        ref = parse_button(self._selected_button)
+        binding = self._current_binding()
+        slot = binding.slot if binding is not None else None
+        clear_slot = False
+        if slot is not None and self._state is not None:
+            others = [
+                use
+                for use in self._state.macros.slot_usage().get(slot, ())
+                if use != (profile, ref.id)
+            ]
+            clear_slot = not others
 
         def work(mouse: Mouse) -> DeviceState:
             mouse.macros.unbind(ref, profile=profile)
+            if clear_slot and slot is not None:
+                mouse.macros.clear_slot(slot)
             return read_state(mouse)
 
-        self.service.run(
-            work,
-            lambda result: self._on_result(
-                result, f"Profile {profile + 1} {ref.name} was restored to its factory function."
-            ),
-            label=f"Restoring {ref.name}...",
-        )
+        def done(result: object) -> None:
+            self._dirty = False
+            self._loops_touched = False
+            self._loaded_key = None
+            self._on_result(
+                result,
+                f"Profile {profile + 1} \u00b7 {ref.name} was restored to its factory function.",
+            )
+
+        self.service.run(work, done, label=f"Restoring {ref.name}...")
 
     def _unbind(self) -> None:
         self.unbind()
@@ -866,7 +960,7 @@ class MacrosPage(QWidget):
         self.apply_all()
 
     def backup(self) -> None:
-        """Save every button map and macro slot to a JSON backup."""
+        """Save every button map and macro cell to a JSON backup."""
         if not self._connected or self._busy:
             return
 
@@ -894,3 +988,4 @@ class MacrosPage(QWidget):
         if isinstance(result, DeviceState):
             self.service.publish(result)
         self.message.emit("success", text)
+

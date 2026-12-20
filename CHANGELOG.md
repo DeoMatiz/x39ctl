@@ -43,6 +43,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `docs/assets/gui-macros.png`.
 - Macro page: the slot table uses a denser font so slot summaries are no longer cut off, and
   the button-binding status moved into the card heading to keep the page within one screen.
+- **Macros & buttons** is now button-first. The raw 20-slot table and the separate binding card
+  are gone: the page lists the 20 physical buttons with their current action, and selecting a
+  button loads its macro into the block editor. **Save & assign** stores the blocks, picks a
+  free hardware macro cell automatically (reusing the button's existing cell when it has one,
+  never overwriting a cell that is still in use) and binds the button with its repeat count in
+  one action. **Restore factory function** unbinds the button and clears the cell only when no
+  other button still references it; if all 20 cells are occupied the page explains how to free
+  one. Hardware slots remain an implementation detail of the firmware and the CLI/API.
 
 ### Fixed
 
