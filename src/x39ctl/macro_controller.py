@@ -283,10 +283,11 @@ class MacroController:
     ) -> MacroBlock:
         """Program macro *slot* with *events* (or a raw 200-byte payload).
 
-        An empty event sequence writes the vendor's empty-macro marker
-        ``06 01 00``. With ``apply=True`` the whole vendor Apply sequence is
-        sent, which is also what makes a slot referenced by a button map
-        active; otherwise only the 1024-byte slot report is written.
+        An empty event sequence writes the vendor's empty macro: a single
+        10 ms delay (``06 01 00``) followed by zeros. With ``apply=True`` the
+        whole vendor Apply sequence is sent, which is also what makes a slot
+        referenced by a button map active; otherwise only the 1024-byte slot
+        report is written.
         """
         validate_slot(slot)
         payload = self._slot_payload(events)

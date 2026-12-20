@@ -59,10 +59,11 @@ BUTTON_LABELS: dict[str, str] = {
 
 _EDITOR_PLACEHOLDER = (
     "One raw event per line, for example:\n"
-    "1:1:0    left button down\n"
-    "1:1:1    left button up\n"
-    "132:40:0 wheel / movement\n"
-    "6:1:0    keyboard (raw mode)"
+    "129:1:0  left button down\n"
+    "1:1:0    left button up\n"
+    "132:27:0 keyboard key down (usage 0x1b = X)\n"
+    "4:27:0   keyboard key up\n"
+    "6:25:0   250 ms delay (Map 6 = 10 * (HI:LO) ms)"
 )
 
 _BUTTON1_WARNING = (
@@ -202,7 +203,8 @@ class MacrosPage(QWidget):
         editor_layout.addWidget(
             make_label(
                 "Each line is one raw 3-byte event MAP:LO:HI (decimal or 0x hex). "
-                "The parser inserts the vendor 06 01 00 separators automatically.",
+                "Map 6 is a delay: 10 * (HI:LO) ms, so 6:1:0 waits 10 ms. Without any "
+                "delay the vendor tool inserts a 10 ms delay after every four events.",
                 "dim",
                 wrap=True,
             )

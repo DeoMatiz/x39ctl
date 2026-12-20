@@ -15,9 +15,10 @@ from x39ctl.macro import (
     DEFAULT_SIDE_ENTRIES,
     EXTRA_TABLE_OFFSET,
     MACRO_ADDRESS_BASE,
+    MACRO_DEFAULT_DELAY,
+    MACRO_DELAY_MAP,
     MACRO_PAYLOAD_SIZE,
     MACRO_SLOT_COUNT,
-    MACRO_TRAILER,
     MAIN_TABLE_OFFSET,
     SIDE_TABLE_OFFSET,
     ButtonBinding,
@@ -106,44 +107,130 @@ def test_event_parse_rejects_garbage(text: str) -> None:
         MacroEvent.parse(text)
 
 
+DELAY_10MS = MacroEvent(MACRO_DELAY_MAP, 1, 0)
+
+
 def test_serialize_groups_of_four() -> None:
     events = [MacroEvent(1, index, 0) for index in range(5)]
     payload = serialize_macro_events(events)
     assert len(payload) == MACRO_PAYLOAD_SIZE
     assert payload[:12] == bytes((1, 0, 0, 1, 1, 0, 1, 2, 0, 1, 3, 0))
-    assert payload[12:15] == MACRO_TRAILER
+    assert payload[12:15] == MACRO_DEFAULT_DELAY
     assert payload[15:18] == bytes((1, 4, 0))
-    assert payload[18:21] == MACRO_TRAILER
-    assert MacroBlock.parse(payload).events == tuple(events)
+    assert payload[18:21] == MACRO_DEFAULT_DELAY
+    parsed = MacroBlock.parse(payload)
+    # The automatic 10 ms delays are recognised and hidden, and re-encoding is exact.
+    assert parsed.events == tuple(events)
+    assert parsed.to_bytes() == payload
 
 
-def test_serialize_exact_multiple_of_four_has_final_trailer() -> None:
-    # Vendor capture: four wheel events followed by two 06 01 00 trailers.
+def test_serialize_exact_multiple_of_four_has_two_delays() -> None:
+    # Vendor capture: four wheel events followed by two 06 01 00 (10 ms) delays.
     events = [MacroEvent(4, 0x70, 0), MacroEvent(4, 0xB0, 0), MacroEvent(4, 0x50, 0), MacroEvent(4, 0x10, 0)]
     payload = serialize_macro_events(events)
     expected = bytes((4, 0x70, 0, 4, 0xB0, 0, 4, 0x50, 0, 4, 0x10, 0, 6, 1, 0, 6, 1, 0))
     assert payload[: len(expected)] == expected
     assert payload[len(expected) :] == bytes(MACRO_PAYLOAD_SIZE - len(expected))
-    assert MacroBlock.parse(payload).events == tuple(events)
+    parsed = MacroBlock.parse(payload)
+    assert parsed.events == tuple(events)
+    assert parsed.to_bytes() == payload
 
 
-def test_serialize_two_event_mouse_click_with_delay() -> None:
-    events = [MacroEvent(1, 2, 0), MacroEvent(0, 150, 0), MacroEvent(1, 2, 1)]
+def test_serialize_without_explicit_delay_gets_default_delay() -> None:
+    events = [MacroEvent(1, 2, 0), MacroEvent(1, 2, 1)]
     payload = serialize_macro_events(events)
-    expected = bytes((1, 2, 0, 0, 150, 0, 1, 2, 1, 6, 1, 0))
+    expected = bytes((1, 2, 0, 1, 2, 1, 6, 1, 0))
     assert payload[: len(expected)] == expected
     assert payload[len(expected) :] == bytes(MACRO_PAYLOAD_SIZE - len(expected))
-    assert MacroBlock.parse(payload).events == tuple(events)
+    parsed = MacroBlock.parse(payload)
+    assert parsed.events == tuple(events)
+    assert parsed.to_bytes() == payload
+
+
+def test_factory_slot_with_auto_delays_round_trips() -> None:
+    # Factory slot 3 from the live backup: 4 events, 10 ms, 1 event, 10 ms.
+    raw = bytes.fromhex(
+        "84 00 50 00 32 00 01 02 00 00 96 00 06 01 00 01 02 01 06 01 00"
+    )
+    payload = raw + bytes(MACRO_PAYLOAD_SIZE - len(raw))
+    parsed = MacroBlock.parse(payload)
+    assert [event.hex for event in parsed.events] == [
+        "84 00 50",
+        "00 32 00",
+        "01 02 00",
+        "00 96 00",
+        "01 02 01",
+    ]
+    assert parsed.to_bytes() == payload
 
 
 def test_empty_macro() -> None:
     block = MacroBlock.empty()
     payload = block.to_bytes()
-    assert payload[:3] == MACRO_TRAILER
+    assert payload[:3] == MACRO_DEFAULT_DELAY
     assert payload[3:] == bytes(MACRO_PAYLOAD_SIZE - 3)
     assert block.is_empty
     assert not block.is_unprogrammed
     assert MacroBlock.parse(payload).events == ()
+    assert MacroBlock.parse(payload).is_empty
+
+
+def test_single_delay_slot_reads_as_empty() -> None:
+    payload = MACRO_DEFAULT_DELAY + bytes(MACRO_PAYLOAD_SIZE - 3)
+    block = MacroBlock.parse(payload)
+    assert block.events == ()
+    assert block.is_empty
+    assert block.to_bytes() == payload
+
+
+def test_mace_round_trips_verbatim() -> None:
+    triples = [
+        (129, 1, 0),
+        (1, 1, 0),
+        (129, 4, 0),
+        (1, 4, 0),
+        (129, 2, 0),
+        (1, 2, 0),
+        (129, 8, 0),
+        (1, 8, 0),
+        (129, 16, 0),
+        (1, 16, 0),
+        (2, 255, 0),
+        (2, 2, 0),
+        (2, 0, 255),
+        (2, 0, 1),
+        (6, 1, 0),
+    ]
+    events = [MacroEvent(*triple) for triple in triples]
+    payload = serialize_macro_events(events)
+    used = 3 * len(events)
+    assert payload[:used] == b"".join(event.to_bytes() for event in events)
+    assert payload[used:] == bytes(MACRO_PAYLOAD_SIZE - used)
+    parsed = MacroBlock.parse(payload)
+    assert parsed.events == tuple(events)
+    assert parsed.events[-1] == MacroEvent(6, 1, 0)
+    assert parsed.to_bytes() == payload
+
+
+def test_trailing_delay_is_preserved_in_raw_mode() -> None:
+    events = [MacroEvent(4, 0x04, 0), MacroEvent(6, 25, 0), MacroEvent(1, 1, 0), MacroEvent(1, 1, 1), MacroEvent(6, 1, 0)]
+    payload = serialize_macro_events(events)
+    parsed = MacroBlock.parse(payload)
+    assert parsed.events == tuple(events)
+    assert parsed.to_bytes() == payload
+
+
+def test_delay_event_formula_and_hints() -> None:
+    assert MacroEvent(6, 1, 0).delay_ms == 10
+    assert MacroEvent(6, 250, 0).delay_ms == 2500
+    assert MacroEvent(6, 0, 1).delay_ms == 2560
+    assert MacroEvent(6, 1, 0).hint == "delay 10 ms"
+    assert MacroEvent(4, 40, 0).delay_ms is None
+    assert MacroEvent(4, 40, 0).hint == "keyboard key up"
+    assert MacroEvent(132, 40, 0).hint == "keyboard key down"
+    assert MacroEvent(1, 1, 0).hint == "mouse button up"
+    assert MacroEvent(129, 1, 0).hint == "mouse button down"
+    assert MacroEvent(2, 2, 0).hint == "mouse move"
 
 
 def test_unprogrammed_slot() -> None:

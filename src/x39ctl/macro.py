@@ -19,7 +19,13 @@ Wire layout summary
 * A macro slot is a 200-byte (``0xC8``) payload stored at
   :func:`macro_slot_address` (slots 1..20). It contains a sequence of 3-byte
   events ``(map, data_lo, data_hi)``. An unprogrammed slot reads back as 200
-  ``0xFF`` bytes; an empty macro is stored as the ``06 01 00`` marker.
+  ``0xFF`` bytes; an empty macro is stored as ``06 01 00`` followed by zeros.
+  Map 6 is a delay: ``10 * ((data_hi << 8) | data_lo)`` milliseconds, so
+  ``06 01 00`` is a 10 ms wait. The vendor tool inserts such a delay after
+  every four events and at the end unless the macro already contains a Map-6
+  delay; :meth:`MacroBlock.parse` recognises that exact chunked layout and
+  hides only those automatic delays, keeping explicit ones (and raw payloads
+  such as the ``mace`` macro) byte-exact.
 * A button bound to a macro has the entry ``91 <slot-1> <loops> 00``.
   Entries with the vendor repeat flags (``91 40 FF FF`` / ``91 80 FF FF``)
   are decoded as opaque and preserved verbatim.
@@ -59,8 +65,12 @@ MACRO_REPEAT_DOWN: Final = 0x40
 MACRO_REPEAT_UNTIL: Final = 0x80
 MACRO_UNPROGRAMMED: Final = 0xFF
 
-#: Vendor separator/terminator inserted after every four events.
-MACRO_TRAILER: Final = bytes((0x06, 0x01, 0x00))
+#: Map-6 event meaning "wait": delay in ms is ``10 * ((data_hi << 8) | data_lo)``.
+MACRO_DELAY_MAP: Final = 6
+
+#: 10 ms delay event. The vendor tool inserts it after every four events and at the end
+#: of a macro that has no explicit delay; an empty macro is this event followed by zeros.
+MACRO_DEFAULT_DELAY: Final = bytes((MACRO_DELAY_MAP, 0x01, 0x00))
 
 #: Factory entries of the six main buttons (seen on profiles 1..4).
 DEFAULT_MAIN_ENTRIES: Final[tuple[bytes, ...]] = (
@@ -123,18 +133,15 @@ BUTTON_FUNCTION_NAMES: Final[dict[int, str]] = {
     0x8D: "factory function 0x8D",
 }
 
-#: Tentative event categories (wire semantics are not fully confirmed yet).
+#: Event categories recovered from the vendor macro editor.
 EVENT_HINTS: Final[dict[int, str]] = {
-    0: "delay?",
-    1: "mouse button",
+    1: "mouse button up",
     2: "mouse move",
-    3: "special",
-    4: "wheel",
-    5: "special",
-    6: "keyboard",
-    7: "special",
-    8: "special",
-    132: "mouse move",
+    4: "keyboard key up",
+    6: "delay",
+    129: "mouse button down",
+    130: "mouse move",
+    132: "keyboard key down",
 }
 
 
@@ -310,7 +317,16 @@ class MacroEvent:
         return self.to_bytes().hex(" ")
 
     @property
+    def delay_ms(self) -> int | None:
+        """Delay in milliseconds for a Map-6 event, otherwise ``None``."""
+        if self.map != MACRO_DELAY_MAP:
+            return None
+        return 10 * ((self.data_hi << 8) | self.data_lo)
+
+    @property
     def hint(self) -> str | None:
+        if self.delay_ms is not None:
+            return f"delay {self.delay_ms} ms"
         return EVENT_HINTS.get(self.map)
 
     def describe(self) -> str:
@@ -327,37 +343,24 @@ class MacroEvent:
         }
 
 
-def _triples(data: bytes) -> list[bytes]:
-    return [data[index : index + 3] for index in range(0, len(data) - 2, 3)]
-
-
-def _has_explicit_map6(data: bytes) -> bool:
-    """Whether the block uses raw mode (a Map-6 event other than the trailer)."""
-    for triple in _triples(data):
-        if triple == b"\xff\xff\xff" or triple == b"\x00\x00\x00":
-            break
-        if triple[0] == 6 and triple != MACRO_TRAILER:
-            return True
-    return False
-
-
 def serialize_macro_events(events: Iterable[MacroEvent]) -> bytes:
     """Encode events into a 200-byte macro payload.
 
-    The vendor tool groups events in chunks of four, appends ``06 01 00``
-    after each chunk and always terminates the macro with another
-    ``06 01 00``. A macro whose length is a multiple of four therefore ends
-    with two trailers (verified against the vendor capture: four wheel events
-    followed by ``06 01 00 06 01 00``). When any event uses Map 6
-    (keyboard/delay), the events are copied as raw triples with no trailers.
+    This mirrors the vendor macro writer. If any event uses Map 6 (a delay,
+    including the default 10 ms ``06 01 00``), every event is copied verbatim
+    and nothing is inserted. Otherwise the vendor tool appends the 10 ms delay
+    ``06 01 00`` after every four events and once more at the end; a macro
+    whose length is a multiple of four therefore ends with two of them
+    (verified against the vendor capture: four wheel events followed by
+    ``06 01 00 06 01 00``).
     """
     items = tuple(events)
     if not items:
         out = bytearray(MACRO_PAYLOAD_SIZE)
-        out[0:3] = MACRO_TRAILER
+        out[0:3] = MACRO_DEFAULT_DELAY
         return bytes(out)
 
-    raw_mode = any(event.map == 6 for event in items)
+    raw_mode = any(event.map == MACRO_DELAY_MAP for event in items)
     out = bytearray()
     if raw_mode:
         for event in items:
@@ -366,12 +369,46 @@ def serialize_macro_events(events: Iterable[MacroEvent]) -> bytes:
         for index, event in enumerate(items):
             out += event.to_bytes()
             if (index + 1) % 4 == 0:
-                out += MACRO_TRAILER
-        out += MACRO_TRAILER
+                out += MACRO_DEFAULT_DELAY
+        out += MACRO_DEFAULT_DELAY
     if len(out) > MACRO_PAYLOAD_SIZE:
         raise ValueError(f"macro is too long: {len(out)} bytes, device slot holds {MACRO_PAYLOAD_SIZE} bytes")
     out += bytes(MACRO_PAYLOAD_SIZE - len(out))
     return bytes(out)
+
+
+def _strip_auto_delays(triples: list[bytes]) -> list[bytes] | None:
+    """Return *triples* without the vendor's automatic 10 ms delays, if any.
+
+    ``None`` means the payload does not follow the vendor's chunked layout (it
+    is raw mode, or simply unusual), so every triple must be kept verbatim.
+    The layout checked here is exactly what :func:`serialize_macro_events`
+    produces when no event uses Map 6: a ``06 01 00`` after every four events,
+    the last group included, plus a final ``06 01 00``.
+    """
+    out: list[bytes] = []
+    pos = 0
+    total = len(triples)
+    while pos < total:
+        triple = triples[pos]
+        if triple == MACRO_DEFAULT_DELAY:
+            # A trailing delay after a partial group is the vendor's final one.
+            if pos == total - 1 and out and len(out) % 4 != 0:
+                return out
+            return None
+        if triple[0] == MACRO_DELAY_MAP:
+            return None
+        out.append(triple)
+        pos += 1
+        if len(out) % 4 == 0:
+            if pos >= total or triples[pos] != MACRO_DEFAULT_DELAY:
+                return None
+            pos += 1
+            if pos == total:
+                return None
+            if pos == total - 1 and triples[pos] == MACRO_DEFAULT_DELAY:
+                return out
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -383,21 +420,33 @@ class MacroBlock:
 
     @classmethod
     def parse(cls, data: bytes) -> MacroBlock:
+        """Decode the stored events.
+
+        Every Map-6 delay is kept as a real event, except the delays that the
+        vendor's chunked layout inserts automatically after every four events
+        and at the end (those are stripped so ``parse(to_bytes(events))``
+        returns *events* unchanged). A macro that contains any other Map-6
+        delay — for example a user macro ending with an explicit 10 ms pause —
+        is raw mode: all triples are kept verbatim and re-serialize
+        byte-identically. The vendor's empty macro (a lone 10 ms delay followed
+        by zeros) is reported as no events.
+        """
         data = bytes(data)
         if len(data) != MACRO_PAYLOAD_SIZE:
             raise ValueError(f"macro block must be {MACRO_PAYLOAD_SIZE} bytes, got {len(data)}")
         if all(byte == MACRO_UNPROGRAMMED for byte in data):
             return cls((), data)
-        raw_mode = _has_explicit_map6(data)
-        events: list[MacroEvent] = []
+        triples: list[bytes] = []
         for offset in range(0, len(data) - 2, 3):
             triple = data[offset : offset + 3]
             if triple == b"\xff\xff\xff" or triple == b"\x00\x00\x00":
                 break
-            if triple == MACRO_TRAILER and not raw_mode:
-                continue
-            events.append(MacroEvent(triple[0], triple[1], triple[2]))
-        return cls(tuple(events), data)
+            triples.append(triple)
+        if triples == [MACRO_DEFAULT_DELAY]:
+            return cls((), data)
+        kept = _strip_auto_delays(triples)
+        chosen = triples if kept is None else kept
+        return cls(tuple(MacroEvent(triple[0], triple[1], triple[2]) for triple in chosen), data)
 
     @classmethod
     def from_events(cls, events: Iterable[MacroEvent]) -> MacroBlock:

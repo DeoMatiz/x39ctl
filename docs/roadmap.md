@@ -26,8 +26,9 @@ on Windows, Linux and macOS.
 
 - [x] Decode report `04`: 175-byte profile button maps and 20 × 200-byte macro slots
       (`0x0478 + 0xC8*slot`).
-- [x] Raw 3-byte `MAP:LO:HI` event editor model with vendor `06 01 00` framing, 4-event
-      groups and raw-mode byte-exact round-trip.
+- [x] Raw 3-byte `MAP:LO:HI` event editor model with vendor Map-6 delay semantics
+      (`10 * (HI:LO)` ms, `06 01 00` = 10 ms), 4-event auto-delay groups and raw-mode
+      byte-exact round-trip.
 - [x] Vendor `.MSMACRO` import; JSON backup/restore of all maps and slots.
 - [x] Bind any physical button (6 main, 12 side, 2 extra entries; `mN`/`sN`/`eN` tokens) to
       a macro slot with a repeat count; unbind restores that button's factory entry; main

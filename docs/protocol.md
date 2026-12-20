@@ -312,22 +312,51 @@ Twenty slots, numbered 0..19 in the protocol (1..20 in the API/CLI), at:
 address(slot) = 0x0478 + 0xC8 * slot      (0x0478 .. 0x1350)
 ```
 
-A slot holds a 200-byte payload of 3-byte event triples `(map, data_lo, data_hi)`:
+A slot holds a 200-byte payload of 3-byte event triples `(map, data_lo, data_hi)` followed by
+zero padding (all-`0xFF` means "never programmed"). The event maps recovered from the vendor
+macro editor are:
 
-- `01 01 00` / `01 01 01` — left button down / up in captured tests (Map 1);
-- the vendor writes the marker `06 01 00` after every group of four triples and always adds
-  a final `06 01 00` trailer (so a macro whose length is a multiple of four ends with two
-  markers; the capture shows four wheel events followed by `06 01 00 06 01 00`);
-  an empty (cleared) macro is `06 01 00` followed by zeros;
+| Map | Meaning | Encoding |
+| --- | --- | --- |
+| `129` / `0x81` | mouse button down | `data_lo` = button code, `data_hi` = `0` |
+| `1` / `0x01` | mouse button up | `data_lo` = button code, `data_hi` = `0` |
+| `2` / `0x82` | relative mouse move | `data_lo` = signed X delta, `data_hi` = signed Y delta |
+| `132` / `0x84` | keyboard key down | HID usage in `data_lo`, modifier byte in `data_hi` |
+| `4` / `0x04` | keyboard key up | HID usage in `data_lo`, modifier byte in `data_hi` |
+| `6` | **delay** | `delay_ms = 10 * ((data_hi << 8) | data_lo)` milliseconds |
+
+The captured mouse-button codes are `01` (left), `04` (middle), `02` (right), `08` (back)
+and `10` (forward); a click is therefore `81 01 00` (down) followed by `01 01 00` (up).
+Map 6 is a plain delay, **not** a keyboard event and **not** a separator: `06 01 00` is a
+10 ms wait, so `(6, 1, 0)` at the end of a macro is a real 10 ms pause. The vendor delay item
+in the macro editor displays `10 * ((DataH << 8) | DataL)` ms. Maps `0`, `3`, `5`, `7` and
+`8` were not produced by the vendor loader and remain unidentified.
+
+The vendor macro-slot writer (`FUN_0044c7b0`) behaves as follows:
+
+- If **any** event uses Map 6 (including the default `06 01 00`), every triple is copied
+  raw and nothing is inserted.
+- Otherwise it appends `06 01 00` (a 10 ms delay) after every four events and once more at
+  the end, so a macro whose length is a multiple of four ends with two of them (the capture
+  shows four wheel events followed by `06 01 00 06 01 00`).
+- An empty macro is a single `06 01 00` followed by zeros.
+
+Consequences for `x39ctl`:
+
+- Parsing recognises the exact chunked layout above and hides only those automatic
+  `06 01 00` delays, so `parse(to_bytes(events))` returns the same events. Any other Map-6
+  delay is a real event: a macro that contains one (for example a user macro ending with an
+  explicit 10 ms pause such as `mace`, or a 250 ms `06 19 00` wait) is raw mode and keeps
+  every triple verbatim. A slot holding only a lone `(6, 1, 0)` plus zeros is the vendor's
+  empty macro and is reported as empty.
+- Re-serializing a parsed block is byte-identical: raw-mode blocks (any Map 6, such as a
+  macro with a trailing 10 ms delay) are copied verbatim, and chunked blocks re-insert the
+  same `06 01 00` delays.
+- Importing a vendor `.MSMACRO` file (`Map_i`, `DataL_i`, `DataH_i` keys; its `Count` field is
+  unreliable) gives the stored events as-is. If none of them is a Map-6 delay, `x39ctl`
+  serializes them with the vendor's 4-event grouping and final 10 ms delay.
 - all-`0xFF` means "never programmed"; `x39ctl` treats it as an empty slot and writes
-  `06 01 00` + zeros to clear;
-- a payload is "raw" when it contains a Map-6 triple other than the trailer; in that mode
-  every triple round-trips byte-identically.
-
-Importing a vendor `.MSMACRO` file (`Map_i`, `DataL_i`, `DataH_i` keys; its `Count` field is
-unreliable) gives logical events without trailers; `x39ctl` serializes them into groups of
-four events with `06 01 00` separators plus a final `06 01 00` trailer. A macro whose only event is `(6, 1, 0)` is
-indistinguishable from an empty slot — raw bytes stay available for exact copies.
+  `06 01 00` + zeros to clear.
 
 ### Apply sequence
 

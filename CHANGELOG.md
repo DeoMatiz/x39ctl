@@ -32,6 +32,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   in sync with the mouse.
 - Refreshed `docs/assets/gui-overview.png` and `docs/assets/gui-lighting.png`.
 
+### Fixed
+
+- Macro events are now decoded with the vendor's real semantics: Map 6 is a **delay** of
+  `10 * ((data_hi << 8) | data_lo)` ms, so `06 01 00` is a 10 ms wait, not a separator or a
+  keyboard event. Only the vendor's automatic 4-event/final `06 01 00` delays are hidden on
+  read; any explicit Map-6 delay (including the trailing 10 ms pause of the user macro
+  `mace`) is kept and written back byte-for-byte instead of being re-chunked. Event hints
+  now label Map 129/1 as mouse button down/up, Map 2 as mouse move and Map 132/4 as
+  keyboard key down/up.
+
 ## [0.3.1] - 2026-12-19
 
 ### Fixed
