@@ -20,6 +20,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   external changes to the active profile, DPI stage or lighting appear automatically. Polls
   are silent (no busy indicator), never overlap other tasks, keep unsaved DPI and lighting
   edits, and reconnect on their own when the mouse is plugged back in.
+- Block-based macro editor on the **Macros & buttons** page, modelled on the vendor tool but
+  without its keyboard-or-mouse limitation: a macro can mix mouse buttons (click with an
+  optional hold delay, hold down only, release only), ordinary USB HID keyboard keys, relative
+  cursor moves (-128..127 px per axis) and delays (10 ms steps, up to 655.35 s) in any order.
+  Double-click or Enter edits a block, Delete removes it, drag or Up/Down reorders. Every block
+  dialog shows a live preview of the events it will emit. Blocks stay in sync with the raw
+  `MAP:LO:HI` text, which is still available behind the **Raw events** toggle for byte-exact
+  control. New `macro_blocks.py` holds the encoding helpers and `gui/macro_widgets.py` the
+  painted block list and dialogs.
 
 ### Changed
 
@@ -30,7 +39,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   page header and summaries sit next to the controls they describe.
 - Removed the **Reload** button from the DPI page header; background polling keeps the page
   in sync with the mouse.
-- Refreshed `docs/assets/gui-overview.png` and `docs/assets/gui-lighting.png`.
+- Refreshed `docs/assets/gui-overview.png` and `docs/assets/gui-lighting.png`; added
+  `docs/assets/gui-macros.png`.
+- Macro page: the slot table uses a denser font so slot summaries are no longer cut off, and
+  the button-binding status moved into the card heading to keep the page within one screen.
 
 ### Fixed
 

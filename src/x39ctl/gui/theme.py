@@ -518,6 +518,18 @@ QHeaderView::section {
     font-weight: 700;
 }
 
+QTableWidget[dense="true"] {
+    font-size: 13px;
+}
+
+QTableWidget[dense="true"]::item {
+    padding: 7px 5px;
+}
+
+QTableWidget[dense="true"] QHeaderView::section {
+    padding: 8px 5px;
+}
+
 QTableCornerButton::section {
     background: #0B1526;
     border: none;

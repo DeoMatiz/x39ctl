@@ -37,7 +37,7 @@ over HID — no vendor software, no bundled binaries, no Windows-only lock-in.
 | Automatic timestamped backups before writes | ✅ stable |
 | Dry-run mode and read-back verification | ✅ stable |
 | Software colour cycle / palette | ✅ extra |
-| Hardware macros: 20 raw-event slots, `.MSMACRO` import | ✅ stable |
+| Hardware macros: 20 slots, block editor, raw events, `.MSMACRO` import | ✅ stable |
 | Button bindings: any of 6 buttons → macro slot, loops, restore | ✅ stable |
 | Desktop GUI (PySide6): overview, DPI, lighting, macros, presets & backups | ✅ stable |
 | Poll rate and the remaining system settings | 🗺️ planned |
@@ -154,13 +154,22 @@ x39ctl --dry-run gui    # inspect the mouse without writing anything
 | **Overview** | Live snapshot built around a top-down render of the mouse: click any of its 20 buttons to jump straight to that button's macro binding. Shows the active profile, current DPI, lighting summary, a DPI chart and a table of all five profiles. One-click full backup. |
 | **DPI stages** | Edit X/Y DPI and link flags for all five stages, choose the active stage, and apply only what changed. A **Stage map** card draws the sensitivity curve of the profile next to the editor. |
 | **Lighting** | Per-profile effect picker (including experimental effects), colour field with palette, brightness/speed sliders and a live mouse preview that mirrors the selected effect, colour and speed. |
-| **Macros & buttons** | Edit the 20 hardware macro slots as raw `MAP:LO:HI` events, import vendor `.MSMACRO` files, bind any of the 20 physical button entries (6 main, 12 side, 2 extra) to a slot with a repeat count, restore factory functions, apply and back up. |
+| **Macros & buttons** | Build the 20 hardware macro slots from blocks: mouse buttons (click, hold, release), ordinary **keyboard keys** next to mouse actions, relative cursor moves and delays (10 ms steps). Double-click a block to edit it, drag or use Up/Down to reorder, then write the slot and verify it. A **Raw events** toggle shows the underlying `MAP:LO:HI` triples, vendor `.MSMACRO` files can be imported, and any of the 20 physical button entries (6 main, 12 side, 2 extra) can be bound to a slot with a repeat count, restored to its factory function, applied or backed up. |
 | **Presets & backups** | Save presets, browse automatic backups, restore a DPI block, a lighting record or a full preset. |
 | **Settings & about** | Device details, dry-run switch, backup folder, version and useful links. |
 
 <p align="center">
   <img src="docs/assets/gui-lighting.png" alt="x39ctl GUI — Lighting tab" width="820">
 </p>
+
+<p align="center">
+  <img src="docs/assets/gui-macros.png" alt="x39ctl GUI — Macros & buttons tab" width="820">
+</p>
+
+The macro editor is block-based like the vendor tool, but not limited to its presets: a single
+macro can press a keyboard key, hold a mouse button, move the cursor and wait, in any order.
+Each block opens a small editor with a live preview of the resulting events, and delay and
+move blocks can be edited directly by double-clicking them.
 
 The sidebar groups the device pages and the tools, primary actions are single buttons that
 show progress and confirm success in place, and the interface uses one dark palette with a

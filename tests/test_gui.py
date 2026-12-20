@@ -726,6 +726,267 @@ def test_macros_page_validation_import_clear_apply_and_backup(
     )
 
 
+def test_macro_block_editor_adds_edits_reorders_and_saves(make_window, qapp: QApplication) -> None:
+    window, service, _transport = make_window()
+    assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
+    page = window.macros_page
+
+    page.slot_table.setCurrentCell(4, 0)
+    assert page._selected_slot == 5
+    assert page.block_list.count() == 0
+    assert page.edit_button.isEnabled() is False
+    assert page.delete_button.isEnabled() is False
+    assert page.raw_panel.isHidden() is True
+
+    # Add a left click with a 50 ms hold: down, delay, up.
+    def accept_mouse(dialog) -> bool:
+        assert dialog.kind == "mouse"
+        dialog.target_combo.setCurrentIndex(dialog.target_combo.findData(1))
+        dialog.action_combo.setCurrentIndex(dialog.action_combo.findData("click"))
+        dialog.hold_spin.setValue(50)
+        return True
+
+    page._exec_block_dialog = accept_mouse  # type: ignore[method-assign]
+    page.add_mouse_button.click()
+    assert page.block_list.events() == [
+        MacroEvent(129, 1, 0),
+        MacroEvent(6, 5, 0),
+        MacroEvent(1, 1, 0),
+    ]
+    assert page._dirty is True
+    assert page.save_button.isEnabled() is True
+    assert page.editor.toPlainText() == "129:1:0\n6:5:0\n1:1:0"
+    assert page.slot_state.text() == "3 events \u00b7 edited"
+    assert page.block_list.current_row() == 2
+
+    # Add the ordinary keyboard key X (usage 0x1B): down, up.
+    def accept_key(dialog) -> bool:
+        assert dialog.kind == "key"
+        dialog.target_combo.setCurrentIndex(dialog.target_combo.findData(0x1B))
+        dialog.action_combo.setCurrentIndex(dialog.action_combo.findData("click"))
+        dialog.hold_spin.setValue(0)
+        return True
+
+    page._exec_block_dialog = accept_key  # type: ignore[method-assign]
+    page.add_key_button.click()
+    assert page.block_list.count() == 5
+    assert page.block_list.events()[3:] == [MacroEvent(132, 27, 0), MacroEvent(4, 27, 0)]
+
+    # Add a mouse move with signed coordinates.
+    def accept_move(dialog) -> bool:
+        assert dialog.kind == "move"
+        dialog.x_spin.setValue(30)
+        dialog.y_spin.setValue(-15)
+        return True
+
+    page._exec_block_dialog = accept_move  # type: ignore[method-assign]
+    page.add_move_button.click()
+    assert page.block_list.events()[-1] == MacroEvent(2, 30, 241)
+    assert page.editor.toPlainText().splitlines()[-1] == "2:30:241"
+
+    # Add a 120 ms delay.
+    def accept_delay(dialog) -> bool:
+        assert dialog.kind == "delay"
+        dialog.ms_spin.setValue(120)
+        return True
+
+    page._exec_block_dialog = accept_delay  # type: ignore[method-assign]
+    page.add_delay_button.click()
+    assert page.block_list.events()[-1] == MacroEvent(6, 12, 0)
+    assert page.block_list.count() == 7
+
+    # Double-click (editRequested) on the delay block opens the delay editor.
+    delay_row = 6
+
+    def edit_delay(dialog) -> bool:
+        assert dialog.kind == "delay"
+        assert dialog.ms_spin.value() == 120
+        dialog.ms_spin.setValue(250)
+        return True
+
+    page._exec_block_dialog = edit_delay  # type: ignore[method-assign]
+    page.block_list.editRequested.emit(delay_row)
+    assert page.block_list.events()[delay_row] == MacroEvent(6, 25, 0)
+    assert "6:25:0" in page.editor.toPlainText()
+
+    # Double-click on the mouse move block edits X/Y distances.
+    move_row = 5
+
+    def edit_move(dialog) -> bool:
+        assert dialog.kind == "move"
+        assert (dialog.x_spin.value(), dialog.y_spin.value()) == (30, -15)
+        dialog.x_spin.setValue(-20)
+        dialog.y_spin.setValue(0)
+        return True
+
+    page._exec_block_dialog = edit_move  # type: ignore[method-assign]
+    page.block_list.editRequested.emit(move_row)
+    assert page.block_list.events()[move_row] == MacroEvent(2, 236, 0)
+
+    # A cancelled dialog leaves the blocks untouched.
+    page._exec_block_dialog = lambda _dialog: False  # type: ignore[method-assign]
+    before = page.block_list.events()
+    page.block_list.editRequested.emit(move_row)
+    page.add_delay_button.click()
+    assert page.block_list.events() == before
+
+    # Move the delay up above the mouse move.
+    page.block_list.select_row(delay_row)
+    assert page.up_button.isEnabled() is True
+    assert page.down_button.isEnabled() is False
+    page.up_button.click()
+    events = page.block_list.events()
+    assert events[5] == MacroEvent(6, 25, 0)
+    assert events[6] == MacroEvent(2, 236, 0)
+    assert page.block_list.current_row() == 5
+
+    # Delete the key-up block (row 4).
+    page.block_list.select_row(4)
+    page.delete_button.click()
+    expected = (
+        MacroEvent(129, 1, 0),
+        MacroEvent(6, 5, 0),
+        MacroEvent(1, 1, 0),
+        MacroEvent(132, 27, 0),
+        MacroEvent(6, 25, 0),
+        MacroEvent(2, 236, 0),
+    )
+    assert tuple(page.block_list.events()) == expected
+    assert page.editor.toPlainText() == "129:1:0\n6:5:0\n1:1:0\n132:27:0\n6:25:0\n2:236:0"
+    assert page.block_list.current_row() == 4
+
+    # Raw events view is an optional toggle over the same data.
+    page.raw_toggle.click()
+    assert page.raw_panel.isHidden() is False
+    assert page.editor.isEnabled() is True
+    page.raw_toggle.click()
+    assert page.raw_panel.isHidden() is True
+
+    page.save_button.click()
+    assert wait_until(
+        qapp,
+        lambda: (
+            not window._busy
+            and service.last_state is not None
+            and service.last_state.macros.slots[4].events == expected
+        ),
+    )
+    assert page._dirty is False
+    assert page.save_button.isEnabled() is False
+    assert page.slot_state.text() == "6 events"
+    assert page.slot_table.item(4, 1).text() == "6"
+    assert window.banner.kind == "success"
+    assert window.banner.message.text() == "Macro slot 5 was written and verified."
+
+
+def test_macro_raw_mode_syncs_blocks_and_reports_errors(make_window, qapp: QApplication) -> None:
+    window, service, _transport = make_window()
+    assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
+    page = window.macros_page
+
+    page.editor.setPlainText("129:1:0\n6:10:0\n1:1:0\n132:27:0")
+    assert page.block_list.count() == 4
+    assert page.block_list.events() == [
+        MacroEvent(129, 1, 0),
+        MacroEvent(6, 10, 0),
+        MacroEvent(1, 1, 0),
+        MacroEvent(132, 27, 0),
+    ]
+    assert page._dirty is True
+    assert page.raw_error_label.isHidden() is True
+
+    page.editor.setPlainText("129:1:0\nbogus")
+    assert page.raw_error_label.isHidden() is False
+    assert "line 2" in page.raw_error_label.text()
+    assert page.slot_state.text() == "invalid raw text"
+    # The last valid blocks stay on screen until the text parses again.
+    assert page.block_list.count() == 4
+    page.save_button.click()
+    assert window.banner.kind == "error"
+    assert "line 2" in window.banner.message.text()
+    assert not window._busy
+
+    page.editor.setPlainText("132:27:0\n4:27:0")
+    assert page.raw_error_label.isHidden() is True
+    assert page.block_list.events() == [MacroEvent(132, 27, 0), MacroEvent(4, 27, 0)]
+    assert page.slot_state.text() == "2 events \u00b7 edited"
+
+
+def test_block_dialog_builds_each_block_kind(qapp: QApplication) -> None:
+    from x39ctl.gui.macro_widgets import BlockDialog, MacroBlockList, block_badge_icon
+
+    # Editing a held keyboard key: down-only becomes click with a pause.
+    key_dialog = BlockDialog("key", MacroEvent(132, 0x1B, 0))
+    assert key_dialog.action_combo.currentData() == "down"
+    assert key_dialog.hold_spin.isEnabled() is False
+    assert key_dialog.events() == [MacroEvent(132, 27, 0)]
+    key_dialog.action_combo.setCurrentIndex(key_dialog.action_combo.findData("up"))
+    assert key_dialog.events() == [MacroEvent(4, 27, 0)]
+    key_dialog.action_combo.setCurrentIndex(key_dialog.action_combo.findData("click"))
+    assert key_dialog.hold_spin.isEnabled() is True
+    key_dialog.hold_spin.setValue(30)
+    assert key_dialog.events() == [
+        MacroEvent(132, 27, 0),
+        MacroEvent(6, 3, 0),
+        MacroEvent(4, 27, 0),
+    ]
+    assert "Key X down" in key_dialog.preview_label.text()
+    assert not key_dialog.grab().isNull()
+
+    # Mouse buttons include a click, hold and release, plus unknown vendor codes.
+    mouse_dialog = BlockDialog("mouse", MacroEvent(1, 2, 0))
+    assert mouse_dialog.action_combo.currentData() == "up"
+    assert mouse_dialog.events() == [MacroEvent(1, 2, 0)]
+    mouse_dialog.action_combo.setCurrentIndex(mouse_dialog.action_combo.findData("click"))
+    assert mouse_dialog.events() == [MacroEvent(129, 2, 0), MacroEvent(1, 2, 0)]
+    unknown = BlockDialog("mouse", MacroEvent(129, 0x20, 0))
+    assert unknown.target_combo.findData(0x20) >= 0
+    assert unknown.events() == [MacroEvent(129, 0x20, 0)]
+
+    # Delay dialog shows the stored 10 ms value and explains rounding.
+    delay_dialog = BlockDialog("delay", MacroEvent(6, 25, 0))
+    assert delay_dialog.ms_spin.value() == 250
+    delay_dialog.ms_spin.setValue(123)
+    assert delay_dialog.events() == [MacroEvent(6, 12, 0)]
+    assert "rounded from 123 ms" in delay_dialog.preview_label.text()
+    delay_dialog._set_delay(500)
+    assert delay_dialog.events() == [MacroEvent(6, 50, 0)]
+
+    # Move dialog edits signed X/Y in pixels.
+    move_dialog = BlockDialog("move", MacroEvent(2, 255, 1))
+    assert (move_dialog.x_spin.value(), move_dialog.y_spin.value()) == (-1, 1)
+    move_dialog.x_spin.setValue(-128)
+    move_dialog.y_spin.setValue(127)
+    assert move_dialog.events() == [MacroEvent(2, 128, 127)]
+    assert "X -128 px, Y +127 px" in move_dialog.preview_label.text()
+
+    # Raw dialog keeps an unknown event verbatim.
+    raw_dialog = BlockDialog("raw", MacroEvent(99, 5, 6))
+    assert raw_dialog.events() == [MacroEvent(99, 5, 6)]
+    raw_dialog.lo_spin.setValue(7)
+    assert raw_dialog.events() == [MacroEvent(99, 7, 6)]
+    assert "Raw event" in raw_dialog.preview_label.text()
+
+    # The painted block list renders glyphs and rows without crashing.
+    block_list = MacroBlockList()
+    block_list.resize(360, 220)
+    block_list.set_events(
+        [
+            MacroEvent(129, 1, 0),
+            MacroEvent(132, 27, 0),
+            MacroEvent(2, 20, 0),
+            MacroEvent(6, 25, 0),
+            MacroEvent(99, 0, 0),
+        ]
+    )
+    block_list.show()
+    block_list.select_row(3, flash=True)
+    assert block_list.current_row() == 3
+    assert not block_list.grab().isNull()
+    assert not block_badge_icon("mouse").isNull()
+    block_list.close()
+
+
 def test_mouse_view_exposes_every_button_and_emits_clicks(qapp: QApplication) -> None:
     from PySide6.QtCore import QPoint
     from PySide6.QtTest import QTest
