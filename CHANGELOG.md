@@ -53,6 +53,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `mace`) is kept and written back byte-for-byte instead of being re-chunked. Event hints
   now label Map 129/1 as mouse button down/up, Map 2 as mouse move and Map 132/4 as
   keyboard key down/up.
+- GUI background polling no longer makes the left mouse button miss clicks. The X-39 PRO
+  ignores ordinary mouse input while it is busy with vendor configuration reports, and the
+  1.5 s poll entered configuration mode for ~0.5 s each time. Polls are now skipped while the
+  mouse or keyboard was active in the last 1.2 s (Windows idle probe) and a live read takes
+  one short configuration session (~0.25 s) that only fetches the active profile, its LED
+  record and its DPI block. Active use of the mouse no longer triggers configuration traffic.
 
 ## [0.3.1] - 2026-12-19
 

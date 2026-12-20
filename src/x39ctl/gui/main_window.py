@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import math
+import sys
+from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QTimer
@@ -57,6 +60,39 @@ _DRY_RUN_TEXT = (
     "Dry-run mode is on: x39ctl reads the mouse and simulates writes, but nothing is sent to the device."
 )
 
+#: Skip a background poll while the user touched the mouse or keyboard more
+#: recently than this. Every poll briefly enters the mouse's configuration
+#: mode, and the X-39 PRO ignores ordinary clicks while it is busy with
+#: vendor reports, so polling during active use makes the left button feel
+#: unreliable. Polls resume as soon as the mouse rests for a moment.
+_POLL_IDLE_GUARD_SECONDS = 1.2
+
+
+def _system_idle_seconds() -> float:
+    """Seconds since the last mouse or keyboard input (Windows only).
+
+    On other platforms there is no portable idle probe, so polling is never
+    gated there.
+    """
+    if sys.platform != "win32":
+        return math.inf
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class _LastInputInfo(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
+
+        info = _LastInputInfo()
+        info.cbSize = ctypes.sizeof(info)
+        if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info)):
+            return math.inf
+        now = int(ctypes.windll.kernel32.GetTickCount64()) & 0xFFFFFFFF
+        elapsed_ms = (now - int(info.dwTime)) & 0xFFFFFFFF
+        return elapsed_ms / 1000.0
+    except Exception:
+        return math.inf
+
 
 class MainWindow(QMainWindow):
     """The x39ctl application window."""
@@ -69,6 +105,7 @@ class MainWindow(QMainWindow):
         dry_run: bool = False,
         auto_refresh: bool = True,
         poll_interval_ms: int = 1500,
+        idle_probe: Callable[[], float] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -78,6 +115,7 @@ class MainWindow(QMainWindow):
         self._busy = False
         self._dry_run = dry_run
         self._poll_interval_ms = poll_interval_ms
+        self._idle_probe: Callable[[], float] = idle_probe or _system_idle_seconds
 
         self.setWindowTitle("x39ctl - X-39 PRO Control")
         self.resize(1180, 800)
@@ -360,8 +398,10 @@ class MainWindow(QMainWindow):
         self._poll()
 
     def _poll(self) -> None:
-        """Refresh device data in the background when the UI is idle."""
+        """Refresh device data in the background when the UI and mouse are idle."""
         if self._busy or self.service.has_pending:
+            return
+        if self._idle_probe() < _POLL_IDLE_GUARD_SECONDS:
             return
         self.service.poll()
 

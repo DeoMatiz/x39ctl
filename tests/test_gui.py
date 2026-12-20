@@ -28,7 +28,7 @@ from x39ctl.device import Mouse
 from x39ctl.errors import DeviceNotFoundError
 from x39ctl.gui.dpi_widgets import DpiSpinBox
 from x39ctl.gui.main_window import MainWindow
-from x39ctl.gui.service import DeviceService
+from x39ctl.gui.service import DeviceService, read_live_state, read_state
 from x39ctl.gui.theme import apply_theme
 from x39ctl.macro import (
     BUTTON_TABLE_OFFSET,
@@ -75,6 +75,7 @@ def make_window(qapp: QApplication, tmp_path: Path):
         dry_run: bool = False,
         service_factory: ServiceFactory | None = None,
         poll_interval_ms: int = 0,
+        idle_probe: Callable[[], float] | None = None,
     ) -> tuple[MainWindow, DeviceService, FakeTransport]:
         fake = transport if transport is not None else FakeTransport()
         backup_dir = tmp_path / "backups"
@@ -93,6 +94,7 @@ def make_window(qapp: QApplication, tmp_path: Path):
             dry_run=dry_run,
             auto_refresh=auto_refresh,
             poll_interval_ms=poll_interval_ms,
+            idle_probe=idle_probe or (lambda: 999.0),
         )
         window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
         window.show()
@@ -229,6 +231,55 @@ def test_poll_skips_while_busy_or_hidden(make_window, monkeypatch) -> None:
     window.hide()
     window._on_poll_timer()
     assert calls == [True]
+
+
+def test_poll_waits_until_user_is_idle(make_window, monkeypatch) -> None:
+    idle = {"seconds": 0.2}
+    window, service, _transport = make_window(
+        auto_refresh=False, poll_interval_ms=20, idle_probe=lambda: idle["seconds"]
+    )
+    calls: list[bool] = []
+    monkeypatch.setattr(service, "poll", lambda: calls.append(True) or True)
+
+    window._on_poll_timer()
+    assert calls == []
+
+    idle["seconds"] = 5.0
+    window._on_poll_timer()
+    assert calls == [True]
+
+
+def test_live_poll_uses_one_config_session(tmp_path: Path) -> None:
+    transport = FakeTransport()
+    mouse = Mouse(transport=transport, backup_dir=tmp_path)
+    mouse.open()
+    first = read_state(mouse)
+
+    events: list[str] = []
+    original_enter, original_leave = transport.enter, transport.leave
+
+    def enter() -> None:
+        events.append("enter")
+        original_enter()
+
+    def leave() -> None:
+        events.append("leave")
+        original_leave()
+
+    transport.enter = enter  # type: ignore[method-assign]
+    transport.leave = leave  # type: ignore[method-assign]
+    transport.active = 2
+    transport.memory[PROFILE_ADDRESSES[2] + 2] = 1  # stage 2 active
+
+    live = read_live_state(mouse, first)
+
+    assert events == ["enter", "leave"]
+    assert live.active_profile == 2
+    assert live.dpi.profile == 2
+    assert live.dpi.active_stage == 2
+    assert live.led.active_profile == 2
+    assert live.led.states[0] == first.led.states[0]
+    assert live.macros is first.macros
 
 
 def test_background_poll_reconnects_and_clears_banner(make_window, qapp: QApplication) -> None:

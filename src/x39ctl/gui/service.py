@@ -19,6 +19,14 @@ from ..dpi import DpiInfo
 from ..errors import DeviceNotFoundError, ProtocolError, VerificationError, X39Error
 from ..led import LedInfo
 from ..macro_controller import MacroInfo
+from ..protocol import (
+    DPI_BLOCK_SIZE,
+    LED_RECORD_SIZE,
+    DpiBlock,
+    dpi_block_address,
+    led_address,
+    parse_led_record,
+)
 from ..transport import DeviceInfo
 
 MouseFactory = Callable[[], Mouse]
@@ -60,11 +68,32 @@ def read_live_state(mouse: Mouse, previous: DeviceState | None) -> DeviceState:
     """
     if previous is None:
         return read_state(mouse)
-    led = mouse.led.get_all()
-    dpi = mouse.dpi.get_all(profile=led.active_profile)
+    # Keep the config-mode session as short as possible: the X-39 PRO drops
+    # ordinary mouse input while it is handling vendor reports, so a poll must
+    # be one enter/leave pair with three reads instead of two controller calls
+    # (which used to take ~0.5 s and swallow clicks every 1.5 s).
+    transport = mouse.transport
+    transport.enter()
+    try:
+        active = transport.active_profile()
+        led_raw = transport.read_short(led_address(active), LED_RECORD_SIZE)
+        dpi_raw = transport.read_block(dpi_block_address(active), DPI_BLOCK_SIZE)
+    finally:
+        transport.leave()
+
+    states = list(previous.led.states)
+    states[active] = parse_led_record(led_raw, active)
+    led = LedInfo(active_profile=active, states=tuple(states))
+    block = DpiBlock.parse(dpi_raw)
+    dpi = DpiInfo(
+        profile=active,
+        active_stage=block.active_stage,
+        stages=block.stages,
+        raw=dpi_raw,
+    )
     return DeviceState(
         info=previous.info,
-        active_profile=led.active_profile,
+        active_profile=active,
         dpi=dpi,
         led=led,
         macros=previous.macros,
