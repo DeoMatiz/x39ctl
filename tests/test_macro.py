@@ -264,9 +264,9 @@ def test_button_map_defaults() -> None:
         "left click",
         "right click",
         "middle click",
-        "DPI function",
-        "factory function 0x8A",
-        "factory function 0x89",
+        "Fire key",
+        "DPI +",
+        "DPI -",
         "key 1",
         "key 2",
         "key 3",
@@ -279,8 +279,8 @@ def test_button_map_defaults() -> None:
         "key 0",
         "keypad +",
         "keypad -",
-        "factory function 0x8B",
-        "factory function 0x8C",
+        "Scroll Up",
+        "Scroll Down",
     ]
     assert [binding.button_name for binding in button_map.bindings[:7]] == [
         "main 1",
@@ -313,7 +313,7 @@ def test_side_button_bind_only_touches_side_entry() -> None:
     assert button_map.entry("s5") == bytes((0x91, 6, 3, 0))
     assert button_map.raw[:offset] == original[:offset]
     assert button_map.raw[offset + 4 :] == original[offset + 4 :]
-    # The main entry 5 (offset 82, factory function 0x8A) stays untouched.
+    # The main entry 5 (offset 82, factory DPI +) stays untouched.
     assert button_map.entry("m5") == bytes((0x8A, 0, 0, 0))
     assert button_map.binding_at("side:5").slot == 7
     assert button_map.binding_at(11) == button_map.binding_at("s5")

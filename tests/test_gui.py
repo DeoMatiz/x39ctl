@@ -151,6 +151,10 @@ def test_window_refreshes_against_fake_device(make_window, qapp: QApplication) -
 def test_navigation_switches_pages(make_window) -> None:
     window, _service, _transport = make_window(auto_refresh=False)
 
+    assert window._nav_buttons[3].text() == "Macros && buttons"
+    assert window._nav_buttons[4].text() == "Presets && backups"
+    assert window._nav_buttons[5].text() == "Settings && about"
+
     window.navigate(2)
     assert window.stack.currentIndex() == 2
     assert window._nav_buttons[2].isChecked()
@@ -592,9 +596,18 @@ def test_macros_page_lists_buttons_and_assignments(make_window, qapp: QApplicati
     assert page.button_table.rowCount() == 20
     assert page.button_table.item(0, 0).text() == "Main 1 \u00b7 left click"
     assert page.button_table.item(0, 1).text() == "left click"
-    assert page.button_table.item(3, 0).text() == "Main 4 \u00b7 DPI function"
-    assert page.button_table.item(3, 1).text() == "DPI function"
-    assert page.button_table.item(19, 0).text() == "Extra 2 \u00b7 function 8C"
+    assert page.button_table.item(3, 0).text() == "Main 4 \u00b7 Fire key"
+    assert page.button_table.item(3, 1).text() == "Fire key"
+    assert page.button_table.item(4, 0).text() == "Main 5 \u00b7 DPI +"
+    assert page.button_table.item(4, 1).text() == "DPI +"
+    assert page.button_table.item(5, 0).text() == "Main 6 \u00b7 DPI -"
+    assert page.button_table.item(18, 0).text() == "Extra 1 \u00b7 Scroll Up (wheel)"
+    assert page.button_table.item(19, 0).text() == "Extra 2 \u00b7 Scroll Down (wheel)"
+    assert page.save_button.text() == "Save && assign"
+    page.save_button.flash_success()
+    assert page.save_button.text() == "\u2713 Applied"
+    page.save_button.reset_feedback()
+    assert page.save_button.text() == "Save && assign"
     assert page.selected_button == "main:1"
     assert page.selected_slot is None
     assert page.button_title.text() == "Main 1 \u00b7 left click"
@@ -606,8 +619,8 @@ def test_macros_page_lists_buttons_and_assignments(make_window, qapp: QApplicati
 
     page.button_table.setCurrentCell(3, 0)
     assert page.selected_button == "main:4"
-    assert page.button_title.text() == "Main 4 \u00b7 DPI function"
-    assert page.binding_status.text() == "Profile 1 \u00b7 main 4: DPI function"
+    assert page.button_title.text() == "Main 4 \u00b7 Fire key"
+    assert page.binding_status.text() == "Profile 1 \u00b7 main 4: Fire key"
     assert page.left_warning.isHidden() is True
     assert page.editor.toPlainText() == ""
 
@@ -702,7 +715,7 @@ def test_macros_page_save_and_restore_assigns_button(make_window, qapp: QApplica
     assert service.last_state.macros.maps[0].binding_at(4).slot == 1
     assert window.banner.kind == "success"
     assert "main 5 was restored to its factory function" in window.banner.message.text()
-    assert page.binding_status.text() == "Profile 1 \u00b7 main 5: factory function 0x8A"
+    assert page.binding_status.text() == "Profile 1 \u00b7 main 5: DPI +"
 
     page.select_button("main:4")
     page.unbind_button.click()
@@ -739,7 +752,7 @@ def test_macros_page_assigns_numeric_side_button(make_window, qapp: QApplication
     side_entry = PROFILE_ADDRESSES[0] + SIDE_TABLE_OFFSET + 4 * 4
     main_entry = PROFILE_ADDRESSES[0] + BUTTON_TABLE_OFFSET + 4 * 4
     assert bytes(transport.memory[side_entry : side_entry + 4]) == bytes((0x91, 0, 2, 0))
-    # The main entry 5 (factory function 0x8A) must stay intact.
+    # The main entry 5 (DPI +) must stay intact.
     assert bytes(transport.memory[main_entry : main_entry + 4]) == DEFAULT_BUTTON_ENTRIES[4]
     assert "side 5: macro saved and assigned (2 events, repeat \u00d72)" in window.banner.message.text()
     assert page.binding_status.text() == (

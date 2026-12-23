@@ -104,13 +104,13 @@ ID or a token (see `parse_button()`):
 
 | Canonical ID | Token | Physical button |
 |---|---|---|
-| `1..6` | `main:1`/`m1` … `main:6`/`m6` | main buttons: 1 left, 2 right, 3 middle, 4 DPI, 5/6 extra |
+| `1..6` | `main:1`/`m1` … `main:6`/`m6` | main buttons: 1 Left click, 2 Right click, 3 Middle click, 4 Fire key, 5 DPI +, 6 DPI − |
 | `7..18` | `side:1`/`s1` … `side:12`/`s12` | side keypad buttons printed `1..9, 0, +, -` |
-| `19..20` | `extra:1`/`e1`, `extra:2`/`e2` | extra buttons (`8B`/`8C` factory entries) |
+| `19..20` | `extra:1`/`e1`, `extra:2`/`e2` | extra buttons: Scroll Up (`8B`) / Scroll Down (`8C`) |
 
 `parse_button("s5")` returns a `ButtonRef(id=11, group="side", number=5, offset=106)`; its
 `.name` is `"side 5"` and `.short` is `"s5"`. Main button 5 (`"m5"`, canonical ID 5) is a
-different entry at offset 82 (factory `8A 00 00 00`, the DPI-related main entry) and must
+different entry at offset 82 (factory `8A 00 00 00`, the DPI + button) and must
 not be used to reach the side button printed `5`. `unbind()` restores the factory entry of
 the exact physical button addressed.
 

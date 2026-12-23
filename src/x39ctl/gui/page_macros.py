@@ -47,9 +47,9 @@ BUTTON_LABELS: dict[str, str] = {
     "main:1": "Main 1 \u00b7 left click",
     "main:2": "Main 2 \u00b7 right click",
     "main:3": "Main 3 \u00b7 middle click",
-    "main:4": "Main 4 \u00b7 DPI function",
-    "main:5": "Main 5 \u00b7 function 8A",
-    "main:6": "Main 6 \u00b7 function 89",
+    "main:4": "Main 4 \u00b7 Fire key",
+    "main:5": "Main 5 \u00b7 DPI +",
+    "main:6": "Main 6 \u00b7 DPI -",
     "side:1": "Side 1 \u00b7 key 1",
     "side:2": "Side 2 \u00b7 key 2",
     "side:3": "Side 3 \u00b7 key 3",
@@ -62,8 +62,8 @@ BUTTON_LABELS: dict[str, str] = {
     "side:10": "Side 10 \u00b7 key 0",
     "side:11": "Side 11 \u00b7 keypad +",
     "side:12": "Side 12 \u00b7 keypad -",
-    "extra:1": "Extra 1 \u00b7 function 8B",
-    "extra:2": "Extra 2 \u00b7 function 8C",
+    "extra:1": "Extra 1 \u00b7 Scroll Up (wheel)",
+    "extra:2": "Extra 2 \u00b7 Scroll Down (wheel)",
 }
 
 #: Button tokens in canonical hardware order (canonical IDs 1..20).

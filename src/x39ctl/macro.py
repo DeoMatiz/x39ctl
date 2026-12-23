@@ -125,12 +125,12 @@ BUTTON_FUNCTION_NAMES: Final[dict[int, str]] = {
     0x81: "left click",
     0x82: "right click",
     0x83: "middle click",
-    0x99: "DPI function",
-    0x8A: "factory function 0x8A",
-    0x89: "factory function 0x89",
-    0x8B: "factory function 0x8B",
-    0x8C: "factory function 0x8C",
-    0x8D: "factory function 0x8D",
+    0x99: "Fire key",
+    0x8A: "DPI +",
+    0x89: "DPI -",
+    0x8B: "Scroll Up",
+    0x8C: "Scroll Down",
+    0x8D: "Profile Switch",
 }
 
 #: Event categories recovered from the vendor macro editor.

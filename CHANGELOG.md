@@ -54,6 +54,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Factory button names are now the confirmed ones: `99 81 03 0a` is the **Fire key**
+  (main 4), `8A`/`89` are **DPI +**/**DPI −** (main 5/6), `8B`/`8C` are **Scroll Up**/**Scroll
+  Down** (extra 1/2) and `8D` is **Profile Switch**, shown in the button table, macro status
+  and mouse-render tooltips instead of "DPI function" / "function 8A" placeholders.
+- Button captions with `&` no longer turn into keyboard mnemonics: `Save & assign`, the
+  sidebar titles and lighting effect buttons show a literal `&` again.
 - Macro events are now decoded with the vendor's real semantics: Map 6 is a **delay** of
   `10 * ((data_hi << 8) | data_lo)` ms, so `06 01 00` is a 10 ms wait, not a separator or a
   keyboard event. Only the vendor's automatic 4-event/final `06 01 00` delays are hidden on

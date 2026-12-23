@@ -254,9 +254,9 @@ serializer at `0x4512b0` and the live factory map):
 
 | Payload offset | Size | Meaning |
 |---|---|---|
-| `66..89` | 6 × 4 | main buttons 1..6 (left, right, middle, DPI function, `8A`, `89`) |
+| `66..89` | 6 × 4 | main buttons 1..6 (Left click, Right click, Middle click, Fire key, DPI +, DPI −) |
 | `90..137` | 12 × 4 | side buttons 1..12, factory `90 00 <usage> 00` |
-| `138..141` | 4 | fixed `8d 00 00 00` |
+| `138..141` | 4 | entry index 18, fixed `8d 00 00 00` (Profile Switch) |
 | `142..153` | 12 | zero padding |
 | `154..161` | 2 × 4 | extra buttons 1..2 (`8b 00 00 00`, `8c 00 00 00`) |
 | `162..165` | 4 | fixed `ff ff ff ff` |
@@ -273,27 +273,32 @@ serializer at `0x4512b0` and the live factory map):
 
 The side buttons are the printed numeric key cluster: `side:5` (`s5`) is the button
 printed **5** at payload offset `106` (`90 00 22 00`), *not* main button 5
-(`main:5`/`m5`, offset `82`, factory `8a 00 00 00`). Older `x39ctl` releases treated `5`
-as main button 5 and overwrote its `8a` entry (killing the DPI function) while the printed
+(`main:5`/`m5`, offset `82`, factory `8a 00 00 00`) and `main:6` (`m6`, offset `86`, factory
+`89 00 00 00`) are the DPI + / DPI − buttons. Older `x39ctl` releases treated `5`
+as main button 5 and overwrote its `8a` entry (killing DPI +) while the printed
 `5` side button kept emitting keyboard `5`.
 
 Factory entries (profiles 1..4; profile 0's header differs only in bytes `0..3`):
 
-- main 1..6: `81 00 00 00`, `82 00 00 00`, `83 00 00 00`, `99 81 03 0a`, `8a 00 00 00`,
-  `89 00 00 00`;
+- main 1..6: Left click `81 00 00 00`, Right click `82 00 00 00`, Middle click `83 00 00 00`,
+  Fire key `99 81 03 0a`, DPI + `8a 00 00 00`, DPI − `89 00 00 00`;
 - side 1..12: `90 00 1e 00` … `90 00 27 00` (keyboard usages `1E..27` = keys `1..9, 0`),
   then `90 00 57 00` and `90 00 56 00` (keypad `+` / `-`);
-- extra 1..2: `8b 00 00 00`, `8c 00 00 00`.
+- entry index 18 (payload offset `138`, not addressable): fixed `8d 00 00 00`, Profile Switch;
+- extra 1..2: Scroll Up `8b 00 00 00`, Scroll Down `8c 00 00 00`.
 
 Entry encodings:
 
 | Entry | Meaning |
 |---|---|
-| `81 00 00 00` | left click (main 1) |
-| `82 00 00 00` | right click (main 2) — see the safety note |
-| `83 00 00 00` | middle click (main 3) |
-| `99 81 03 0a` | DPI function (main 4) |
-| `8a`/`89`/`8b`/`8c`/`8d` | vendor extra functions (DPI/profile buttons; names not fully confirmed) |
+| `81 00 00 00` | Left click (main 1) |
+| `82 00 00 00` | Right click (main 2) — see the safety note |
+| `83 00 00 00` | Middle click (main 3) |
+| `99 81 03 0a` | Fire key (main 4) |
+| `8a 00 00 00` | DPI + (main 5) |
+| `89 00 00 00` | DPI − (main 6) |
+| `8b 00 00 00` / `8c 00 00 00` | Scroll Up (extra 1) / Scroll Down (extra 2, wheel) |
+| `8d 00 00 00` | Profile Switch (entry index 18, fixed, not addressable) |
 | `90 00 <usage> 00` | single keyboard key (HID usage, e.g. `1e` = key `1`, `22` = key `5`) |
 | `91 <slot> <loops> 00` | run macro `slot` (0-based, 0..19) `loops` times (1..255) |
 | `91 <slot> <flags> <flags>` with `flags` = `0x40`/`0x80` / `0xFF` | repeat-flag variants; opaque, preserved verbatim |

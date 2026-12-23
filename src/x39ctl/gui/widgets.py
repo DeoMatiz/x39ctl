@@ -29,6 +29,11 @@ def repolish(widget: QWidget) -> None:
     widget.update()
 
 
+def escape_mnemonic(text: str) -> str:
+    """Escape ``&`` so Qt shows it literally instead of as a mnemonic marker."""
+    return text.replace("&", "&&")
+
+
 def set_property(widget: QWidget, name: str, value: object) -> None:
     widget.setProperty(name, value)
     repolish(widget)
@@ -66,7 +71,7 @@ def make_button(
     tooltip: str | None = None,
     parent: QWidget | None = None,
 ) -> QPushButton:
-    button = QPushButton(text, parent)
+    button = QPushButton(escape_mnemonic(text), parent)
     if variant:
         button.setProperty("variant", variant)
     if tooltip:
@@ -85,7 +90,7 @@ class ActionButton(QPushButton):
         tooltip: str | None = None,
         parent: QWidget | None = None,
     ) -> None:
-        super().__init__(text, parent)
+        super().__init__(escape_mnemonic(text), parent)
         self._base_text = text
         self.setProperty("variant", "primary")
         if tooltip:
@@ -98,13 +103,13 @@ class ActionButton(QPushButton):
 
     def flash_success(self, text: str = "Applied") -> None:
         """Briefly morph into a success state after a verified write."""
-        self.setText(f"\u2713 {text}")
+        self.setText(escape_mnemonic(f"\u2713 {text}"))
         set_property(self, "state", "success")
         self._reset_timer.start()
 
     def reset_feedback(self) -> None:
         self._reset_timer.stop()
-        self.setText(self._base_text)
+        self.setText(escape_mnemonic(self._base_text))
         set_property(self, "state", "")
 
 

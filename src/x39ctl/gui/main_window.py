@@ -39,9 +39,9 @@ _NAV_ITEMS: tuple[tuple[str, str], ...] = (
     ("Overview", "Live snapshot of the mouse"),
     ("DPI stages", "Sensitivity stages"),
     ("Lighting", "RGB effects and colours"),
-    ("Macros && buttons", "Hardware macros and button bindings"),
-    ("Presets && backups", "Snapshots and automatic backups"),
-    ("Settings && about", "Device details and links"),
+    ("Macros & buttons", "Hardware macros and button bindings"),
+    ("Presets & backups", "Snapshots and automatic backups"),
+    ("Settings & about", "Device details and links"),
 )
 
 #: Line icon drawn for each sidebar entry.

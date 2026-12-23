@@ -491,12 +491,12 @@ BUTTON_NAMES: dict[str, str] = {
     "main:1": "Left click",
     "main:2": "Right click",
     "main:3": "Wheel click",
-    "main:4": "DPI function",
-    "main:5": "Function 8A",
-    "main:6": "Function 89",
+    "main:4": "Fire key",
+    "main:5": "DPI +",
+    "main:6": "DPI -",
     **{f"side:{n}": f"Side key {label}" for n, label in enumerate(_SIDE_LABELS, start=1)},
-    "extra:1": "Extra key 1",
-    "extra:2": "Extra key 2",
+    "extra:1": "Scroll Up (wheel)",
+    "extra:2": "Scroll Down (wheel)",
 }
 
 

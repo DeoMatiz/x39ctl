@@ -38,6 +38,7 @@ from .widgets import (
     PageHeader,
     ProfileChip,
     SwatchRow,
+    escape_mnemonic,
     make_action,
     make_button,
     make_label,
@@ -117,7 +118,7 @@ class LightingPage(QWidget):
         self._effect_group.setExclusive(True)
         self._effect_buttons: dict[int | str, QPushButton] = {}
         for index, key in enumerate(EFFECT_ORDER):
-            button = QPushButton(mode_name(key))
+            button = QPushButton(escape_mnemonic(mode_name(key)))
             button.setCheckable(True)
             button.setProperty("effect", True)
             button.setCursor(Qt.CursorShape.PointingHandCursor)

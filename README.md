@@ -99,12 +99,13 @@ x39ctl macro apply                         # re-send maps, lighting and macros
 x39ctl macro backup                        # JSON with all maps and slots
 ```
 
-Every map entry can be addressed by token: `main:1`/`m1` … `main:6`/`m6` (left, right,
-middle, DPI, extra), `side:1`/`s1` … `side:12`/`s12` (buttons printed `1..9`, `0`, `+`, `-`)
-and `extra:1`/`e1`, `extra:2`/`e2`. Canonical IDs `1..20` work too (`7..18` are the side
-buttons, so `11` is the side button printed `5`). The side button printed `5` is `s5`
-(`side:5`, payload offset 106) — **not** main `5` (`m5`), which is the separate `8A` entry
-(DPI-related) that must stay intact. See [docs/protocol.md](docs/protocol.md#profile-maps).
+Every map entry can be addressed by token: `main:1`/`m1` … `main:6`/`m6` (Left click,
+Right click, Middle click, Fire key, DPI +, DPI −), `side:1`/`s1` … `side:12`/`s12` (buttons
+printed `1..9`, `0`, `+`, `-`) and `extra:1`/`e1`, `extra:2`/`e2` (Scroll Up / Scroll Down).
+Canonical IDs `1..20` work too (`7..18` are the side buttons, so `11` is the side button
+printed `5`). The side button printed `5` is `s5` (`side:5`, payload offset 106) — **not**
+main `5` (`m5`), which is the separate `8A` entry (DPI +) that must stay intact.
+See [docs/protocol.md](docs/protocol.md#profile-maps).
 
 `x39ctl --dry-run <command>` reads the device but only logs writes. `--json` is available
 on `info`, `dpi list/get`, `led list/get`, `preset show` and every `macro` subcommand for
