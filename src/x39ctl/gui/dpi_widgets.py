@@ -71,7 +71,7 @@ class DpiStageRow(QFrame):
         self.setProperty("active", "false")
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(12, 9, 14, 9)
+        layout.setContentsMargins(10, 9, 11, 9)
         layout.setSpacing(10)
 
         self.radio = QRadioButton(self)
@@ -92,7 +92,7 @@ class DpiStageRow(QFrame):
         self.y_spin.setToolTip(f"Stage {stage} Y sensitivity")
         self.status = make_label("", "dim")
         self.status.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self.status.setMinimumWidth(92)
+        self.status.setMinimumWidth(104)
 
         layout.addWidget(self.radio)
         layout.addWidget(self.badge)
@@ -144,6 +144,8 @@ class DpiStageRow(QFrame):
         widgets = (self.x_spin, self.y_spin, self.link_check, self.radio)
         previous = [widget.blockSignals(True) for widget in widgets]
         try:
+            self.x_spin.setSuffix(" DPI")
+            self.y_spin.setSuffix(" DPI")
             self.x_spin.setSpecialValueText("")
             self.y_spin.setSpecialValueText("")
             self.x_spin.setValue(x_dpi)
@@ -160,6 +162,8 @@ class DpiStageRow(QFrame):
         widgets = (self.x_spin, self.y_spin, self.link_check, self.radio)
         previous = [widget.blockSignals(True) for widget in widgets]
         try:
+            self.x_spin.setSuffix("")
+            self.y_spin.setSuffix("")
             self.x_spin.setSpecialValueText("-")
             self.y_spin.setSpecialValueText("-")
             self.x_spin.setValue(DPI_MIN)

@@ -12,6 +12,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFileDialog,
+    QFrame,
     QHBoxLayout,
     QHeaderView,
     QMessageBox,
@@ -150,10 +151,20 @@ class PresetsPage(QWidget):
         self.table.cellDoubleClicked.connect(lambda _row, _column: self._restore())
         list_layout.addWidget(self.table)
 
+        self.empty_state = QFrame()
+        self.empty_state.setProperty("card", "soft")
+        empty_layout = QVBoxLayout(self.empty_state)
+        empty_layout.setContentsMargins(18, 16, 18, 16)
+        empty_layout.setSpacing(4)
+        self.empty_title = make_label("No backups yet", "h3")
+        empty_layout.addWidget(self.empty_title)
         self.empty_label = make_label(
-            "No backups yet. Use Save preset or any Apply action in the other tabs.", "dim", wrap=True
+            "Use Save preset, Save to backup folder or any Apply action in the other tabs.",
+            "dim",
+            wrap=True,
         )
-        list_layout.addWidget(self.empty_label)
+        empty_layout.addWidget(self.empty_label)
+        list_layout.addWidget(self.empty_state)
 
         actions = QHBoxLayout()
         actions.setContentsMargins(0, 2, 0, 0)
@@ -197,6 +208,7 @@ class PresetsPage(QWidget):
                 if column == 3:
                     item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 self.table.setItem(row, column, item)
+        self.empty_state.setVisible(not ordered)
         self.empty_label.setVisible(not ordered)
         self.table.setVisible(bool(ordered))
         self._update_buttons()

@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 from ..colors import color_to_hex, parse_color
 from ..device import Mouse
 from ..protocol import PROFILE_COUNT
+from . import theme
 from .formatting import (
     EFFECT_ORDER,
     effect_name,
@@ -77,7 +78,7 @@ class LightingPage(QWidget):
             "Lighting",
             "Each onboard profile keeps its own effect, colour and speed. Pick a profile, tune it, then apply.",
         )
-        self.revert_button = make_button("Revert", variant="ghost", tooltip="Discard edits for this profile")
+        self.revert_button = make_button("Revert", tooltip="Discard edits for this profile")
         self.apply_button = make_action(
             "Apply lighting", tooltip="Write the effect and verify it"
         )
@@ -155,7 +156,7 @@ class LightingPage(QWidget):
         color_row.setContentsMargins(0, 0, 0, 0)
         color_row.setSpacing(8)
         color_row.addWidget(make_label("COLOUR", "eyebrow"))
-        self.color_edit = QLineEdit("#01FFFF")
+        self.color_edit = QLineEdit(theme.PALETTE[5])
         self.color_edit.setMaxLength(7)
         self.color_edit.setFixedWidth(112)
         self.color_edit.setToolTip("Hex colour, for example #FF6600")
@@ -164,6 +165,9 @@ class LightingPage(QWidget):
         color_row.addWidget(self.choose_button)
         color_row.addStretch(1)
         tune_layout.addLayout(color_row)
+        self.color_hint = make_label("", "danger", wrap=True)
+        self.color_hint.hide()
+        tune_layout.addWidget(self.color_hint)
 
         self.swatches = SwatchRow()
         tune_layout.addWidget(self.swatches)
@@ -287,7 +291,7 @@ class LightingPage(QWidget):
     def _ensure_draft(self) -> _Draft:
         draft = self._draft()
         if draft is None:
-            draft = self._device_draft(self._profile) or _Draft(0, "#FFFFFF", 5, 5)
+            draft = self._device_draft(self._profile) or _Draft(0, theme.ON_ACCENT, 5, 5)
             self._drafts[self._profile] = draft
         return draft
 
@@ -335,6 +339,10 @@ class LightingPage(QWidget):
         self.color_edit.setProperty("invalid", not valid)
         self.color_edit.style().unpolish(self.color_edit)
         self.color_edit.style().polish(self.color_edit)
+        self.color_hint.setVisible(not valid)
+        self.color_hint.setText(
+            "Use #RRGGBB, for example #5B8CFF or #FF6600." if not valid else ""
+        )
         if not valid or self._loading:
             return
         draft = self._ensure_draft()
@@ -393,7 +401,7 @@ class LightingPage(QWidget):
         uses_color = definition.uses_color if definition is not None else True
         uses_brightness = definition.uses_brightness if definition is not None else True
         uses_speed = definition.uses_speed if definition is not None else True
-        color = (255, 255, 255)
+        color = parse_color(theme.ON_ACCENT)
         with contextlib.suppress(ValueError):
             color = parse_color(draft.color)
         brightness = draft.brightness if uses_brightness else 9
@@ -443,6 +451,7 @@ class LightingPage(QWidget):
         dirty = self._connected and self._draft_dirty()
         self.apply_button.setEnabled(dirty and not self._busy)
         self.revert_button.setEnabled(dirty and not self._busy)
+        self.revert_button.setVisible(dirty)
 
     def _set_editor_enabled(self, enabled: bool) -> None:
         for button in self._effect_buttons.values():
@@ -473,9 +482,10 @@ class LightingPage(QWidget):
 
     def _on_applied(self, result: object) -> None:
         self._drafts.pop(self._profile, None)
-        if isinstance(result, DeviceState):
-            self.service.publish(result)
-        self.apply_button.flash_success()
+        if not isinstance(result, DeviceState):
+            return
+        self.service.publish(result)
+        self.apply_button.flash_success("Applied")
         self.message.emit("success", "Lighting was written and verified.")
 
     def _revert(self) -> None:
@@ -489,7 +499,7 @@ class LightingPage(QWidget):
         self._drafts.clear()
         self.active_hint.setText("No device")
         for chip in self._chips:
-            chip.set_info((100, 110, 130), "unavailable", active=False)
+            chip.set_info(theme.EMPTY_RGB, "unavailable", active=False)
             chip.setEnabled(False)
         for button in self._effect_buttons.values():
             button.setChecked(False)

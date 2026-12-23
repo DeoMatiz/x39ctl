@@ -440,7 +440,8 @@ def test_dpi_stage_selection_writes_zero_based_index(make_window, qapp: QApplica
     assert page._loaded_active == 5
     assert page._rows[4].radio.isChecked()
     assert page._rows[4].status.text() == "Active"
-    assert page._rows[3].status.text() == "Saved"
+    assert page._rows[3].status.text() == ""
+    assert page.apply_button.text() == "\u2713 Applied"
     assert page.apply_button.isEnabled() is False
     assert window.banner.kind == "success"
 
@@ -454,7 +455,8 @@ def test_dpi_edit_and_apply(make_window, qapp: QApplication) -> None:
     assert page._rows[0].values() == (1200, 1200, True)
     assert page.apply_button.isEnabled()
     assert page._rows[0].status.text() == "Modified"
-    assert page.dirty_count.text() == "1 STAGE MODIFIED"
+    assert page.dirty_count.text() == "1 stage modified"
+    assert page.dirty_count.property("role") == "overline"
 
     page.apply_button.click()
     assert wait_until(
@@ -518,7 +520,10 @@ def test_lighting_edit_apply_and_drafts(make_window, qapp: QApplication) -> None
     assert page.color_edit.property("invalid") is False
     page.color_edit.setText("#12")
     assert page.color_edit.property("invalid") is True
+    assert page.color_hint.isHidden() is False
+    assert "#RRGGBB" in page.color_hint.text()
     page.color_edit.setText("#00FF00")
+    assert page.color_hint.isHidden() is True
     page.brightness.slider.setValue(7)
     page.speed.slider.setValue(4)
 
@@ -1480,6 +1485,85 @@ def test_macro_invalid_raw_text_is_discarded_and_disconnect_clears_drafts(
     window._set_connected(False)
     assert page._drafts == {}
     assert page.button_table.item(3, 1).text() == "\u2014"
+
+
+def test_dpi_empty_placeholder_has_no_dpi_suffix(qapp: QApplication) -> None:
+    from x39ctl.gui.dpi_widgets import DpiStageRow
+
+    row = DpiStageRow(1)
+    row.set_empty()
+    assert row.x_spin.suffix() == ""
+    assert row.y_spin.suffix() == ""
+    assert row.x_spin.text() == "-"
+    assert row.status.minimumWidth() == 104
+    row.load((800, 800, True), selected=True)
+    assert row.x_spin.suffix() == " DPI"
+    assert row.x_spin.text() == "800 DPI"
+    row.deleteLater()
+
+
+def test_dpi_dirty_summary_distinguishes_stages_and_active_change(make_window, qapp: QApplication) -> None:
+    window, service, _transport = make_window()
+    assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
+    page = window.dpi_page
+
+    # Untouched rows stay quiet; only the active row is tagged.
+    active_rows = [row for row in page._rows if row.radio.isChecked()]
+    assert len(active_rows) == 1
+    assert active_rows[0].status.text() == "Active"
+    for row in page._rows:
+        if row is not active_rows[0]:
+            assert row.status.text() == ""
+
+    page._rows[4].radio.click()
+    assert page._rows[4].status.text() == "Will activate"
+    assert page.dirty_count.text() == "active stage changed"
+    page._rows[1].x_spin.setValue(1600)
+    page._rows[2].x_spin.setValue(2000)
+    assert page.dirty_count.text() == "2 stages modified \u00b7 active stage changed"
+    assert page._rows[1].status.text() == "Modified"
+
+
+def test_lighting_revert_visibility_invalid_colour_hint_and_empty_swatch(make_window, qapp) -> None:
+    window, service, _transport = make_window()
+    assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
+    page = window.lighting_page
+
+    # Clean state: Revert is out of the way until there is something to discard.
+    assert page.revert_button.isHidden() is True
+    assert page.apply_button.isEnabled() is False
+    device_color = page.color_edit.text()
+    assert device_color == "#FF0000"
+    assert page.color_hint.isHidden() is True
+
+    page.color_edit.setText("#12")
+    assert page.color_hint.isHidden() is False
+    page.color_edit.setText("#112233")
+    assert page.color_hint.isHidden() is True
+    assert page.revert_button.isHidden() is False
+    assert page.apply_button.isEnabled() is True
+
+    page.revert_button.click()
+    assert page.revert_button.isHidden() is True
+    assert page.apply_button.isEnabled() is False
+    assert page.color_edit.text() == device_color
+    assert page._draft() is None
+
+
+def test_presets_empty_state_and_theme_tokens(make_window, qapp: QApplication) -> None:
+    window, _service, _transport = make_window()
+    page = window.presets_page
+    assert page.empty_state.isHidden() is False
+    assert page.empty_title.text() == "No backups yet"
+    assert page.table.isHidden() is True
+
+    css = theme.stylesheet()
+    assert "QPlainTextEdit:focus" in css
+    assert "QDoubleSpinBox:focus" in css
+    assert "QListWidget {" in css
+    assert "* {\n    outline: 0;" not in css
+    assert theme.DIM == "#7E90B2"
+    assert theme.PALETTE[5] == "#01FFFF"
 
 
 def test_block_dialog_builds_each_block_kind(qapp: QApplication) -> None:

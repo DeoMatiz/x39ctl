@@ -320,7 +320,7 @@ class BannerIcon(QWidget):
         painter.setBrush(color)
         painter.drawEllipse(QRectF(0.5, 0.5, 21.0, 21.0))
 
-        ink = QColor("#08101F")
+        ink = QColor(theme.BG)
         pen = QPen(ink, 2.2)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)

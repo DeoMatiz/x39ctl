@@ -52,8 +52,8 @@ class DpiPage(QWidget):
         note_layout.addWidget(dot, 0, Qt.AlignmentFlag.AlignTop)
         note_layout.addWidget(
             make_label(
-                "Stages are numbered 1-5. The firmware stores the selected stage as an index 0-4; "
-                "x39ctl converts it automatically and never writes the out-of-range value 5.",
+                "Stage numbers match the mouse (1-5); x39ctl converts to the firmware's 0-4 index "
+                "and never writes the out-of-range value 5.",
                 "muted",
                 wrap=True,
             ),
@@ -73,7 +73,7 @@ class DpiPage(QWidget):
         top.setContentsMargins(0, 0, 0, 4)
         top.addWidget(make_label("Sensitivity stages", "h3"))
         top.addStretch(1)
-        self.profile_label = make_label("Waiting for device", "dim")
+        self.profile_label = make_label("Waiting for device", "chip")
         top.addWidget(self.profile_label)
         card_layout.addLayout(top)
 
@@ -90,7 +90,7 @@ class DpiPage(QWidget):
         footer.setContentsMargins(0, 6, 0, 0)
         self.hint = make_label("No changes yet.", "dim", wrap=True)
         footer.addWidget(self.hint, 1)
-        self.dirty_count = make_label("", "dim")
+        self.dirty_count = make_label("", "overline")
         footer.addWidget(self.dirty_count)
         card_layout.addLayout(footer)
         body.addWidget(card, 3)
@@ -247,7 +247,7 @@ class DpiPage(QWidget):
             elif stage == self._loaded_active:
                 row.set_status("Active", "dim")
             else:
-                row.set_status("Saved", "dim")
+                row.set_status("")
 
     def _update_buttons(self) -> None:
         dirty = self._connected and self._is_dirty()
@@ -266,7 +266,7 @@ class DpiPage(QWidget):
             if active_changed:
                 parts.append("active stage changed")
             self.hint.setText("Press Apply to write the changes. A backup is taken before each write.")
-            self.dirty_count.setText(" · ".join(parts).upper())
+            self.dirty_count.setText(" · ".join(parts))
         else:
             self.hint.setText("The editor matches the mouse. Every write is verified by reading it back.")
             self.dirty_count.setText("")
@@ -294,9 +294,10 @@ class DpiPage(QWidget):
         self.service.run(work, self._on_applied, label="Writing DPI stages...")
 
     def _on_applied(self, result: object) -> None:
-        if isinstance(result, DeviceState):
-            self.service.publish(result)
-        self.apply_button.flash_success()
+        if not isinstance(result, DeviceState):
+            return
+        self.service.publish(result)
+        self.apply_button.flash_success("Applied")
         self.message.emit("success", "DPI stages were written and verified.")
 
     # -- empty state -------------------------------------------------------

@@ -16,7 +16,6 @@ from PySide6.QtWidgets import (
 
 from .._version import __version__
 from ..backup import default_backup_dir
-from . import theme
 from .service import DeviceState
 from .widgets import Card, PageHeader, ToggleSwitch, make_button, make_label
 
@@ -159,8 +158,8 @@ class AboutPage(QWidget):
         software_layout.setContentsMargins(20, 16, 20, 16)
         software_layout.setSpacing(8)
         software_layout.addWidget(make_label("Software", "h3"))
-        version_label = make_label(f"x39ctl {__version__}", "stat-small")
-        version_label.setStyleSheet(f"color: {theme.ACCENT};")
+        version_label = make_label(f"x39ctl {__version__}", "accent")
+        version_label.setProperty("size", "stat-small")
         software_layout.addWidget(version_label)
         software_layout.addWidget(make_label("MIT licence. Python 3.10 or newer.", "dim"))
         for caption, url in _LINKS:
@@ -185,7 +184,14 @@ class AboutPage(QWidget):
             "No vendor binary, driver or artwork is bundled. Not affiliated with Redragon or E-YOOSO.",
         )
         for note in notes:
-            safety_layout.addWidget(make_label(f"•  {note}", "muted", wrap=True))
+            row_layout = QHBoxLayout()
+            row_layout.setContentsMargins(0, 0, 0, 0)
+            row_layout.setSpacing(8)
+            bullet = make_label("•", "muted")
+            bullet.setFixedWidth(10)
+            row_layout.addWidget(bullet, 0, Qt.AlignmentFlag.AlignTop)
+            row_layout.addWidget(make_label(note, "muted", wrap=True), 1)
+            safety_layout.addLayout(row_layout)
         safety_layout.addStretch(1)
         info_row.addWidget(safety_card, 1)
         outer.addLayout(info_row)

@@ -34,6 +34,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Accessibility and contrast pass on the GUI theme: secondary text (`DIM`) is brighter, keyboard
+  focus is visible again with a 2px accent ring on buttons, inputs and segmented controls, and
+  the stylesheet now covers `QPlainTextEdit`, `QDoubleSpinBox` and list widgets. Recurring
+  colours moved into named tokens in `theme.py`.
+- DPI page: untouched stages no longer repeat "Saved", the status summary is sentence case,
+  empty rows show a plain dash instead of "- DPI", and the stage note is shorter.
+- Lighting page: **Revert** only appears when there are edits to discard, an invalid hex colour
+  shows an inline hint, and unavailable profiles use the theme's neutral swatch.
+- Presets page shows a soft empty-state card when the backup folder has no backups yet.
+- About page: keyboard shortcuts card, bullets with a hanging indent, and the version label uses
+  a theme role instead of an inline stylesheet.
 - GUI navigation and feedback polish: the sidebar **Refresh** is now a quiet secondary button
   with a painted icon, pages fade in gently (skipped with reduced motion), and the info banner
   uses painted status icons with a short fade-in. New keyboard shortcuts: `Ctrl+R`/`F5`
