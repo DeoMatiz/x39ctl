@@ -83,7 +83,7 @@ SHORT_BUTTON_LABELS: dict[str, str] = {
 }
 
 #: Foreground for table rows backed by a macro (legible on SURFACE, CARD and selected CARD_ACTIVE).
-_MACRO_ACTION_COLOR = "#9CC0FF"
+_MACRO_ACTION_COLOR = "#CDBFFF"
 
 #: Button tokens in canonical hardware order (canonical IDs 1..20).
 _BUTTON_TOKENS: tuple[str, ...] = tuple(

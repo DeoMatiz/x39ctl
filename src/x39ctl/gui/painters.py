@@ -246,7 +246,7 @@ class DpiBars(QWidget):
             if active or hovered:
                 background = QColor(theme.ACCENT)
                 background.setAlpha(24 if active else 9)
-                painter.setPen(QPen(QColor(91, 140, 255, 56 if active else 18), 1))
+                painter.setPen(QPen(QColor(183, 164, 255, 56 if active else 18), 1))
                 painter.setBrush(background)
                 painter.drawRoundedRect(
                     QRectF(0, y + 1, rect.width(), row_height - 4), 9, 9
@@ -257,7 +257,7 @@ class DpiBars(QWidget):
             if active:
                 painter.setBrush(QColor(theme.ACCENT))
             else:
-                painter.setBrush(QColor("#16233C"))
+                painter.setBrush(QColor("#252632"))
             painter.drawRoundedRect(badge, 6, 6)
             painter.setFont(badge_font)
             painter.setPen(QColor(theme.BG if active else theme.MUTED))
@@ -266,7 +266,7 @@ class DpiBars(QWidget):
             bar_y = y + (row_height - 9) / 2.0
             track = QRectF(bar_left, bar_y, bar_width, 9)
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor("#16233C"))
+            painter.setBrush(QColor("#252632"))
             painter.drawRoundedRect(track, 4.5, 4.5)
 
             ratio = 0.10 + 0.90 * (stage.x_dpi / max_dpi)
@@ -278,7 +278,7 @@ class DpiBars(QWidget):
                 gradient.setColorAt(1.0, QColor(theme.CYAN))
                 painter.setBrush(QBrush(gradient))
             else:
-                painter.setBrush(QColor("#33507F"))
+                painter.setBrush(QColor("#55546A"))
             painter.drawRoundedRect(fill, 4.5, 4.5)
             if active:
                 painter.setBrush(QColor(theme.TEXT))
@@ -444,18 +444,18 @@ class ColorOrb(QWidget):
 
     def _paint_off(self, painter: QPainter, center: QPointF, radius: float, orb: float) -> None:
         glow = QRadialGradient(center, radius * 0.8)
-        glow.setColorAt(0.0, QColor(120, 135, 165, 36))
-        glow.setColorAt(1.0, QColor(120, 135, 165, 0))
+        glow.setColorAt(0.0, QColor(175, 170, 160, 36))
+        glow.setColorAt(1.0, QColor(175, 170, 160, 0))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QBrush(glow))
         painter.drawEllipse(center, radius * 0.8, radius * 0.8)
         sphere = QRadialGradient(center - QPointF(orb * 0.3, orb * 0.3), orb * 1.5)
-        sphere.setColorAt(0.0, QColor("#2A3650"))
-        sphere.setColorAt(1.0, QColor("#131C2E"))
+        sphere.setColorAt(0.0, QColor("#30303C"))
+        sphere.setColorAt(1.0, QColor("#16171F"))
         painter.setBrush(QBrush(sphere))
         painter.drawEllipse(center, orb, orb)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(QColor("#33415F"), 1.2))
+        painter.setPen(QPen(QColor("#3A3A48"), 1.2))
         painter.drawEllipse(center, orb, orb)
 
 
@@ -729,10 +729,10 @@ class MouseView(QWidget):
         self, painter: QPainter, body: QPainterPath, light: QColor, factor: float
     ) -> None:
         gradient = QLinearGradient(QPointF(96, 10), QPointF(204, 272))
-        gradient.setColorAt(0.0, QColor("#1D2B47"))
-        gradient.setColorAt(0.5, QColor("#152037"))
-        gradient.setColorAt(1.0, QColor("#0C1526"))
-        painter.setPen(QPen(QColor("#2C3C5E"), 1.3))
+        gradient.setColorAt(0.0, QColor("#262733"))
+        gradient.setColorAt(0.5, QColor("#1B1C26"))
+        gradient.setColorAt(1.0, QColor("#12131A"))
+        painter.setPen(QPen(QColor("#343544"), 1.3))
         painter.setBrush(QBrush(gradient))
         painter.drawPath(body)
 
@@ -756,15 +756,15 @@ class MouseView(QWidget):
         for token in ("main:1", "main:2"):
             rect = regions[token]
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor("#1A2742"))
+            painter.setBrush(QColor("#22232F"))
             painter.drawRoundedRect(rect, 22, 22)
         painter.restore()
 
-        seam = QColor("#0A1322")
+        seam = QColor("#0B0C12")
         seam.setAlphaF(0.9)
         painter.setPen(QPen(seam, 1.4))
         painter.drawLine(QPointF(150, 12), QPointF(150, 130))
-        painter.setPen(QPen(QColor("#24334F"), 1.0))
+        painter.setPen(QPen(QColor("#30313F"), 1.0))
         painter.drawLine(QPointF(100, 130), QPointF(200, 130))
 
         for token in ("main:1", "main:2"):
@@ -779,14 +779,14 @@ class MouseView(QWidget):
         factor: float,
     ) -> None:
         wheel = regions["main:3"]
-        painter.setPen(QPen(QColor("#2B3B5C"), 1.0))
-        painter.setBrush(QColor("#0A1220"))
+        painter.setPen(QPen(QColor("#343544"), 1.0))
+        painter.setBrush(QColor("#0C0D13"))
         painter.drawRoundedRect(wheel.adjusted(-1.5, -1.5, 1.5, 1.5), 9, 9)
 
         tint = QColor(light if factor > 0.01 else QColor(theme.MUTED))
         tint.setAlphaF(0.16 + 0.62 * factor if factor > 0.01 else 0.22)
         painter.setPen(QPen(tint, 1.4))
-        painter.setBrush(QColor("#101A2D"))
+        painter.setBrush(QColor("#181922"))
         painter.drawRoundedRect(wheel, 7, 7)
 
         ridge = QColor(theme.DIM)
@@ -816,7 +816,7 @@ class MouseView(QWidget):
         middle_y = rect.center().y()
         span = 4.0
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(QColor("#42557B"), 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.setPen(QPen(QColor("#6A6880"), 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         path = QPainterPath()
         path.moveTo(center_x - span, middle_y - direction * 2.0)
         path.lineTo(center_x, middle_y + direction * 2.0)
@@ -831,7 +831,7 @@ class MouseView(QWidget):
         factor: float,
     ) -> None:
         painter.setPen(QPen(QColor(theme.BORDER_SOFT), 1.0))
-        painter.setBrush(QColor("#0A1322"))
+        painter.setBrush(QColor("#0B0C12"))
         painter.drawRoundedRect(QRectF(22, 96, 72, 184), 12, 12)
 
         font = QFont(self.font())
@@ -865,10 +865,10 @@ class MouseView(QWidget):
             painter.setBrush(QColor(theme.ACCENT))
         elif hovered:
             painter.setPen(QPen(QColor(theme.ACCENT), 1.2))
-            painter.setBrush(QColor("#1B2C4C"))
+            painter.setBrush(QColor("#2A2840"))
         else:
-            painter.setPen(QPen(QColor("#24344F"), 1.0))
-            painter.setBrush(QColor("#121D31"))
+            painter.setPen(QPen(QColor("#30313F"), 1.0))
+            painter.setBrush(QColor("#171822"))
         painter.drawRoundedRect(rect, 5, 5)
 
         if factor > 0.01 and not active:
@@ -906,9 +906,9 @@ class MouseView(QWidget):
                 painter.setBrush(QColor(theme.ACCENT))
             else:
                 painter.setPen(
-                    QPen(QColor(theme.ACCENT) if hovered else QColor("#26374F"), 1.0)
+                    QPen(QColor(theme.ACCENT) if hovered else QColor("#30313F"), 1.0)
                 )
-                painter.setBrush(QColor("#0F192B" if hovered else "#121D31"))
+                painter.setBrush(QColor("#1D1C2A" if hovered else "#171822"))
             painter.drawRoundedRect(rect, 7, 7)
 
             if factor > 0.01 and not active:
@@ -993,7 +993,7 @@ class MouseView(QWidget):
         if self._hover != token:
             return
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(QColor(91, 140, 255, 150), 1.4))
+        painter.setPen(QPen(QColor(183, 164, 255, 150), 1.4))
         painter.drawRoundedRect(rect.adjusted(2, 2, -2, -2), 10, 10)
 
     def _paint_active(self, painter: QPainter, token: str, rect: QRectF) -> None:

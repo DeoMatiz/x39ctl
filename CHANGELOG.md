@@ -34,6 +34,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- New GUI palette: neutral graphite-gray surfaces (`#07080D` page, `#101118` / `#15161F`
+  panels and cards) with warm off-white text (`#F4F0E8`) and a soft lavender accent
+  (`#B7A4FF`) replacing the navy-blue theme. Painted mouse render, macro block list, Overview
+  profile dots, switches and hint colours follow the same tokens; the quick-pick LED colour
+  swatches are unchanged.
 - Accessibility and contrast pass on the GUI theme: secondary text (`DIM`) is brighter, keyboard
   focus is visible again with a 2px accent ring on buttons, inputs and segmented controls, and
   the stylesheet now covers `QPlainTextEdit`, `QDoubleSpinBox` and list widgets. Recurring

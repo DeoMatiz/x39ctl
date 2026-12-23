@@ -167,9 +167,9 @@ class ToggleSwitch(QAbstractButton):
         on = self._position
         track = QColor(theme.ACCENT).darker(100 + int(30 * (1.0 - on)))
         if not self.isEnabled():
-            track = QColor("#2A3550")
+            track = QColor("#333442")
         elif on < 0.5:
-            track = QColor("#22314E")
+            track = QColor("#2A2B38")
         if on > 0.02 and self.isEnabled():
             glow = QColor(theme.ACCENT)
             glow.setAlphaF(0.22 * on)
@@ -184,7 +184,7 @@ class ToggleSwitch(QAbstractButton):
         travel = rect.width() - knob_diameter - 6.0
         knob_x = rect.left() + 3.0 + travel * on
         knob = QRectF(knob_x, rect.top() + 3.0, knob_diameter, knob_diameter)
-        painter.setBrush(QColor(theme.TEXT if self.isEnabled() else "#7A88A6"))
+        painter.setBrush(QColor(theme.TEXT if self.isEnabled() else "#77757F"))
         painter.drawEllipse(knob)
         painter.end()
 

@@ -1390,7 +1390,7 @@ def test_macro_unsaved_edits_survive_switching_buttons(make_window, qapp: QAppli
     assert page.editor_state.text() == "3 events"
     assert page.editor_state.property("kind") == "success"
     assert page.button_table.item(3, 1).text() == "Macro \u00b7 3 events"
-    assert page.button_table.item(3, 1).data(Qt.ItemDataRole.ForegroundRole) == QColor("#9CC0FF")
+    assert page.button_table.item(3, 1).data(Qt.ItemDataRole.ForegroundRole) == QColor("#CDBFFF")
     assert bytes(transport.memory[main4_entry : main4_entry + 4]) == bytes((0x91, 0, 1, 0))
 
 
@@ -1562,7 +1562,14 @@ def test_presets_empty_state_and_theme_tokens(make_window, qapp: QApplication) -
     assert "QDoubleSpinBox:focus" in css
     assert "QListWidget {" in css
     assert "* {\n    outline: 0;" not in css
-    assert theme.DIM == "#7E90B2"
+    assert theme.BG == "#07080D"
+    assert theme.SURFACE == "#101118"
+    assert theme.CARD == "#15161F"
+    assert theme.DIM == "#8E8B86"
+    assert theme.ACCENT == "#B7A4FF"
+    assert theme.ON_ACCENT == "#0B0C12"
+    assert "#5B8CFF" not in css
+    assert "#080D19" not in css
     assert theme.PALETTE[5] == "#01FFFF"
 
 

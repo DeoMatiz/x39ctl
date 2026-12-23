@@ -282,7 +282,7 @@ class OverviewPage(QWidget):
 
         for index, (dot, _tag) in enumerate(self._profile_dots):
             profile_state = led.states[index]
-            outline = "#FFFFFF" if index == active else "#223252"
+            outline = theme.TEXT if index == active else theme.BORDER
             dot.setStyleSheet(
                 f"background: {color_to_hex(profile_state.color)}; border-radius: 9px; border: 2px solid {outline};"
             )
@@ -344,13 +344,15 @@ class OverviewPage(QWidget):
         self.light_tag.hide()
         self.light_detail.setText("Connect the mouse to read its state.")
         for dot, _tag in self._profile_dots:
-            dot.setStyleSheet("background: #1B2944; border-radius: 9px; border: 2px solid #223252;")
+            dot.setStyleSheet(
+                f"background: {theme.BADGE_BG}; border-radius: 9px; border: 2px solid {theme.BORDER};"
+            )
             dot.setToolTip("")
         for index, row in enumerate(self._rows):
             row["profile"].setText(f"Profile {index + 1}")
             row["profile"].setStyleSheet("")
             row["effect"].setText("-")
             row["effect"].setStyleSheet("")
-            row["dot"].setStyleSheet("background: #1B2944; border-radius: 5px;")
+            row["dot"].setStyleSheet(f"background: {theme.BADGE_BG}; border-radius: 5px;")
             row["hex"].setText("#------")
             row["params"].setText("-")

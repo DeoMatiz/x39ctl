@@ -260,7 +260,7 @@ class MacroBlockDelegate(QStyledItemDelegate):
         if selected:
             background, border, border_width = theme.CARD_ACTIVE, theme.ACCENT, 1.3
         elif hovered:
-            background, border, border_width = theme.CARD_HOVER, "#2D4066", 1.0
+            background, border, border_width = theme.CARD_HOVER, "#383A4A", 1.0
         else:
             background, border, border_width = theme.SURFACE, theme.BORDER_SOFT, 1.0
         if not enabled:
@@ -294,7 +294,7 @@ class MacroBlockDelegate(QStyledItemDelegate):
         hex_width = QFontMetricsF(mono).horizontalAdvance(hex_text)
         right = rect.right() - 12.0
         painter.setFont(mono)
-        painter.setPen(QColor(theme.DIM if enabled else "#556482"))
+        painter.setPen(QColor(theme.DIM if enabled else "#62606B"))
         painter.drawText(
             QRectF(right - hex_width - 2.0, rect.top(), hex_width + 2.0, rect.height()),
             int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter),
@@ -309,7 +309,7 @@ class MacroBlockDelegate(QStyledItemDelegate):
         title_width = max(10.0, right - hex_width - 14.0 - left)
         elided = metrics.elidedText(info.title, Qt.TextElideMode.ElideRight, title_width)
         painter.setFont(title)
-        painter.setPen(QColor(theme.TEXT if enabled else "#5B6A88"))
+        painter.setPen(QColor(theme.TEXT if enabled else "#6A6873"))
         painter.drawText(
             QRectF(left, rect.top(), title_width, rect.height()),
             int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
@@ -456,7 +456,7 @@ class MacroBlockList(QListWidget):
             return
         painter = QPainter(self.viewport())
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QColor(theme.DIM if self.isEnabled() else "#4A5976"))
+        painter.setPen(QColor(theme.DIM if self.isEnabled() else "#5E5C66"))
         font = QFont(self.font())
         font.setPointSizeF(10.0)
         painter.setFont(font)

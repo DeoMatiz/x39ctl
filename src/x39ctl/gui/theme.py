@@ -15,41 +15,41 @@ from PySide6.QtWidgets import QApplication
 # --------------------------------------------------------------------------- #
 # Palette
 # --------------------------------------------------------------------------- #
-BG = "#080D19"
-SURFACE = "#0C1424"
-SIDEBAR = "#0A111F"
-CARD = "#101B2F"
-CARD_HOVER = "#142039"
-CARD_ACTIVE = "#16264A"
-BORDER = "#223252"
-BORDER_SOFT = "#19263F"
-TEXT = "#EEF4FF"
-MUTED = "#93A5C6"
-DIM = "#7E90B2"
-ACCENT = "#5B8CFF"
-ACCENT_HOVER = "#7BA2FF"
-ACCENT_PRESSED = "#4169D8"
-CYAN = "#2DD4BF"
-GREEN = "#34D399"
-YELLOW = "#FBBF24"
-RED = "#F87171"
-PURPLE = "#A78BFA"
-ON_ACCENT = "#FFFFFF"
+BG = "#07080D"
+SURFACE = "#101118"
+SIDEBAR = "#0B0C12"
+CARD = "#15161F"
+CARD_HOVER = "#1C1D28"
+CARD_ACTIVE = "#252632"
+BORDER = "#272835"
+BORDER_SOFT = "#1D1E29"
+TEXT = "#F4F0E8"
+MUTED = "#A8A49E"
+DIM = "#8E8B86"
+ACCENT = "#B7A4FF"
+ACCENT_HOVER = "#CDBFFF"
+ACCENT_PRESSED = "#9A85F0"
+CYAN = "#7DB4FF"
+GREEN = "#7EE8C0"
+YELLOW = "#FFB26B"
+RED = "#FF7D8C"
+PURPLE = "#C9B8FF"
+ON_ACCENT = "#0B0C12"
 #: Neutral swatch used for unavailable profiles on the Lighting page.
-EMPTY_RGB: tuple[int, int, int] = (100, 110, 130)
+EMPTY_RGB: tuple[int, int, int] = (142, 139, 134)
 
 #: Component tokens (kept out of layout code and the stylesheet template).
-INPUT_BG = "#0B1526"
-BTN_BG = "#16213A"
-BTN_HOVER = "#1B2946"
-BTN_PRESSED = "#121C31"
-BTN_TEXT = "#DCE6FA"
-DISABLED_BG = "#0D1627"
-DISABLED_BTN_BG = "#273A63"
-DISABLED_TEXT = "#556482"
-TAG_BG = "#172A4E"
-TAG_TEXT = "#9CC0FF"
-BADGE_BG = "#1A2740"
+INPUT_BG = "#0E0F15"
+BTN_BG = "#1A1B25"
+BTN_HOVER = "#252632"
+BTN_PRESSED = "#12131A"
+BTN_TEXT = "#E8E4DC"
+DISABLED_BG = "#12131A"
+DISABLED_BTN_BG = "#2A2B38"
+DISABLED_TEXT = "#6C6A73"
+TAG_BG = "#2A2540"
+TAG_TEXT = "#CDBFFF"
+BADGE_BG = "#22232F"
 
 #: Colours used for the quick-pick row in the lighting editor.
 PALETTE: tuple[str, ...] = (
@@ -185,8 +185,8 @@ QFrame[card="true"] {
 
 QFrame[card="hero"] {
     background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-        stop:0 #14213A, stop:0.55 ${CARD}, stop:1 #0D1729);
-    border: 1px solid #26395C;
+        stop:0 #1A1B25, stop:0.55 ${CARD}, stop:1 #101118);
+    border: 1px solid #2B2C3A;
     border-radius: 20px;
 }
 
@@ -225,7 +225,7 @@ QPushButton {
 
 QPushButton:hover {
     background: ${BTN_HOVER};
-    border-color: #2D4066;
+    border-color: #383A4A;
 }
 
 QPushButton:pressed {
@@ -270,13 +270,13 @@ QPushButton[variant="primary"]:pressed {
 QPushButton[variant="primary"][state="success"] {
     background: ${GREEN};
     border-color: ${GREEN};
-    color: #06231A;
+    color: #07170F;
 }
 
 QPushButton[variant="primary"]:disabled {
     background: ${DISABLED_BTN_BG};
     border-color: ${DISABLED_BTN_BG};
-    color: #8C9DBC;
+    color: #8A8894;
 }
 
 QPushButton[variant="ghost"] {
@@ -286,7 +286,7 @@ QPushButton[variant="ghost"] {
 }
 
 QPushButton[variant="ghost"]:hover {
-    background: #141F35;
+    background: #1C1D28;
     color: ${TEXT};
 }
 
@@ -303,13 +303,13 @@ QPushButton[variant="ghost"]:disabled {
 
 QPushButton[variant="danger"] {
     background: transparent;
-    border: 1px solid #5A2A37;
+    border: 1px solid #5B2C37;
     color: ${RED};
 }
 
 QPushButton[variant="danger"]:hover {
-    background: #2A1720;
-    border-color: #7E3446;
+    background: #2A1A20;
+    border-color: #7A3A46;
 }
 
 QPushButton[variant="danger"]:focus {
@@ -320,7 +320,7 @@ QPushButton[variant="danger"]:focus {
 QPushButton[variant="danger"]:disabled {
     background: transparent;
     border-color: ${BORDER_SOFT};
-    color: #6B4A56;
+    color: #6E5A60;
 }
 
 QPushButton[nav="true"] {
@@ -335,7 +335,7 @@ QPushButton[nav="true"] {
 }
 
 QPushButton[nav="true"]:hover {
-    background: #111C31;
+    background: #181922;
     color: ${TEXT};
 }
 
@@ -345,15 +345,15 @@ QPushButton[nav="true"]:focus {
 }
 
 QPushButton[nav="true"]:checked {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #1B2F57, stop:1 #14213A);
-    border: 1px solid #2A4275;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #2A2840, stop:1 #1A1B25);
+    border: 1px solid #3D3860;
     border-left: 3px solid ${ACCENT};
     color: ${TEXT};
     font-weight: 700;
 }
 
 QPushButton[chip="true"] {
-    background: #101B2F;
+    background: #15161F;
     border: 1px solid ${BORDER};
     border-radius: 14px;
     padding: 6px 13px;
@@ -363,7 +363,7 @@ QPushButton[chip="true"] {
 }
 
 QPushButton[chip="true"]:hover {
-    background: #16233D;
+    background: #20212D;
     color: ${TEXT};
 }
 
@@ -372,11 +372,11 @@ QPushButton[chip="true"]:focus {
 }
 
 QPushButton[chip="true"][onboard="true"] {
-    border-color: #35528A;
+    border-color: #4A436E;
 }
 
 QPushButton[chip="true"]:checked {
-    background: #1C3157;
+    background: #2C2A45;
     border-color: ${ACCENT};
     color: ${TEXT};
 }
@@ -392,7 +392,7 @@ QLineEdit, QSpinBox, QComboBox, QDoubleSpinBox, QPlainTextEdit {
 }
 
 QLineEdit:hover, QSpinBox:hover, QComboBox:hover, QDoubleSpinBox:hover, QPlainTextEdit:hover {
-    border-color: #2D4066;
+    border-color: #383A4A;
 }
 
 QLineEdit:focus, QSpinBox:focus, QComboBox:focus, QDoubleSpinBox:focus {
@@ -417,8 +417,8 @@ QLineEdit[invalid="true"] {
 
 QLineEdit:disabled, QSpinBox:disabled, QComboBox:disabled, QDoubleSpinBox:disabled,
 QPlainTextEdit:disabled {
-    color: #5B6A88;
-    background: #0A1220;
+    color: #6A6873;
+    background: #0B0C12;
     border-color: ${BORDER_SOFT};
 }
 
@@ -498,12 +498,12 @@ QSlider:focus::handle {
 
 QSlider::handle:horizontal:hover {
     background: ${ACCENT_HOVER};
-    border-color: #1C3157;
+    border-color: #2C2A45;
 }
 
 QSlider::handle:horizontal:disabled {
-    background: #4C5B78;
-    border-color: #33415F;
+    background: #55545F;
+    border-color: #3A3946;
 }
 
 QScrollArea {
@@ -522,13 +522,13 @@ QScrollBar:vertical {
 }
 
 QScrollBar::handle:vertical {
-    background: #283A5C;
+    background: #333442;
     min-height: 32px;
     border-radius: 4px;
 }
 
 QScrollBar::handle:vertical:hover {
-    background: #394F79;
+    background: #4A4B5C;
 }
 
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical,
@@ -544,7 +544,7 @@ QScrollBar:horizontal {
 }
 
 QScrollBar::handle:horizontal {
-    background: #283A5C;
+    background: #333442;
     min-width: 32px;
     border-radius: 4px;
 }
@@ -563,7 +563,7 @@ QListWidget {
 
 QTableWidget {
     background: ${SURFACE};
-    alternate-background-color: #0D1729;
+    alternate-background-color: #101118;
     border: 1px solid ${BORDER_SOFT};
     border-radius: 12px;
     gridline-color: ${BORDER_SOFT};
@@ -622,39 +622,39 @@ QFrame[banner="true"] {
 }
 
 QFrame[banner="true"][kind="error"] {
-    background: #26141B;
-    border-color: #5A2A37;
+    background: #2B1A20;
+    border-color: #5B2C37;
 }
 
 QFrame[banner="true"][kind="success"] {
-    background: #10231F;
-    border-color: #225246;
+    background: #14261F;
+    border-color: #2B5A4A;
 }
 
 QFrame[banner="true"][kind="info"] {
-    background: #111E36;
-    border-color: #28406A;
+    background: #1B1C28;
+    border-color: #393A4F;
 }
 
 QFrame[banner="true"][kind="warning"] {
-    background: #261F10;
-    border-color: #5B4A1E;
+    background: #2C2316;
+    border-color: #5E4A28;
 }
 
 QFrame[status-pill="true"] {
-    background: #101B2F;
+    background: #15161F;
     border: 1px solid ${BORDER};
     border-radius: 11px;
 }
 
 QFrame[status-pill="true"][online="true"] {
-    background: #10231F;
-    border-color: #225246;
+    background: #14261F;
+    border-color: #2B5A4A;
 }
 
 QFrame[status-pill="true"][online="false"] {
-    background: #26141B;
-    border-color: #5A2A37;
+    background: #2B1A20;
+    border-color: #5B2C37;
 }
 
 QFrame#StatusBar {
@@ -663,7 +663,7 @@ QFrame#StatusBar {
 }
 
 QProgressBar {
-    background: #131F35;
+    background: #1E1F2B;
     border: none;
     border-radius: 2px;
     max-height: 4px;
@@ -694,7 +694,7 @@ QLabel[role="tag"] {
 }
 
 QLabel[role="tag-exp"] {
-    background: #2A2145;
+    background: #2C2545;
     color: ${PURPLE};
     border-radius: 6px;
     padding: 2px 8px;
@@ -703,7 +703,7 @@ QLabel[role="tag-exp"] {
 }
 
 QLabel[role="tag-warn"] {
-    background: #2B2310;
+    background: #2C2316;
     color: ${YELLOW};
     border-radius: 6px;
     padding: 2px 8px;
@@ -742,30 +742,30 @@ QLabel[role="status-tag"] {
 
 QLabel[role="status-tag"][kind="accent"] {
     background: ${TAG_BG};
-    border-color: #28406A;
+    border-color: #393A4F;
     color: ${TAG_TEXT};
 }
 
 QLabel[role="status-tag"][kind="success"] {
-    background: #10231F;
-    border-color: #225246;
+    background: #14261F;
+    border-color: #2B5A4A;
     color: ${GREEN};
 }
 
 QLabel[role="status-tag"][kind="warning"] {
-    background: #2B2310;
-    border-color: #5B4A1E;
+    background: #2C2316;
+    border-color: #5E4A28;
     color: ${YELLOW};
 }
 
 QLabel[role="status-tag"][kind="danger"] {
-    background: #26141B;
-    border-color: #5A2A37;
+    background: #2B1A20;
+    border-color: #5B2C37;
     color: ${RED};
 }
 
 QPushButton[effect="true"] {
-    background: #0E182B;
+    background: #0E0F15;
     border: 1px solid ${BORDER_SOFT};
     border-radius: 12px;
     padding: 10px 4px;
@@ -775,8 +775,8 @@ QPushButton[effect="true"] {
 }
 
 QPushButton[effect="true"]:hover {
-    background: #142139;
-    border-color: #2D4066;
+    background: #1D1E29;
+    border-color: #383A4A;
     color: ${TEXT};
 }
 
@@ -785,16 +785,16 @@ QPushButton[effect="true"]:focus {
 }
 
 QPushButton[effect="true"]:checked {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #1E3560, stop:1 #16264A);
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #2E2B4A, stop:1 #232238);
     border: 1px solid ${ACCENT};
     color: ${TEXT};
     font-weight: 700;
 }
 
 QPushButton[effect="true"]:disabled {
-    background: #0B1424;
+    background: #0D0E14;
     border-color: ${BORDER_SOFT};
-    color: #4A5976;
+    color: #5E5C66;
 }
 
 QRadioButton {
@@ -828,13 +828,13 @@ QRadioButton::indicator:checked {
 }
 
 QRadioButton::indicator:disabled {
-    border-color: #2A3550;
-    background: #0A1220;
+    border-color: #333442;
+    background: #0B0C12;
 }
 
 QRadioButton::indicator:checked:disabled {
-    border-color: #34466E;
-    background: #6E7FA3;
+    border-color: #45425C;
+    background: #8A86A6;
 }
 
 QPushButton[link="true"] {
@@ -899,8 +899,8 @@ def dark_palette() -> QPalette:
     palette.setColor(QPalette.ColorRole.Link, QColor(ACCENT))
     palette.setColor(QPalette.ColorRole.Highlight, QColor(ACCENT))
     palette.setColor(QPalette.ColorRole.HighlightedText, QColor(ON_ACCENT))
-    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text, QColor("#5B6A88"))
-    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText, QColor("#5B6A88"))
+    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text, QColor("#6A6873"))
+    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText, QColor("#6A6873"))
     return palette
 
 

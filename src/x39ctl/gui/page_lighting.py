@@ -291,7 +291,7 @@ class LightingPage(QWidget):
     def _ensure_draft(self) -> _Draft:
         draft = self._draft()
         if draft is None:
-            draft = self._device_draft(self._profile) or _Draft(0, theme.ON_ACCENT, 5, 5)
+            draft = self._device_draft(self._profile) or _Draft(0, theme.TEXT, 5, 5)
             self._drafts[self._profile] = draft
         return draft
 
@@ -341,7 +341,7 @@ class LightingPage(QWidget):
         self.color_edit.style().polish(self.color_edit)
         self.color_hint.setVisible(not valid)
         self.color_hint.setText(
-            "Use #RRGGBB, for example #5B8CFF or #FF6600." if not valid else ""
+            "Use #RRGGBB, for example #B7A4FF or #FF6600." if not valid else ""
         )
         if not valid or self._loading:
             return
@@ -401,7 +401,7 @@ class LightingPage(QWidget):
         uses_color = definition.uses_color if definition is not None else True
         uses_brightness = definition.uses_brightness if definition is not None else True
         uses_speed = definition.uses_speed if definition is not None else True
-        color = parse_color(theme.ON_ACCENT)
+        color = parse_color(theme.TEXT)
         with contextlib.suppress(ValueError):
             color = parse_color(draft.color)
         brightness = draft.brightness if uses_brightness else 9
