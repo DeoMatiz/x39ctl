@@ -248,6 +248,34 @@ class StatusPill(QFrame):
         self.text.setText(text)
 
 
+class StatusTag(QLabel):
+    """Non-interactive state pill: a short label tinted by a semantic kind."""
+
+    KINDS: tuple[str, ...] = ("neutral", "accent", "success", "warning", "danger")
+
+    def __init__(
+        self,
+        text: str = "",
+        kind: str = "neutral",
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(text, parent)
+        self.setProperty("role", "status-tag")
+        self.setProperty("kind", "neutral")
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        self.set_state(text, kind)
+
+    def set_state(self, text: str, kind: str) -> None:
+        """Show *text* styled for *kind* (neutral/accent/success/warning/danger)."""
+        if kind not in self.KINDS:
+            raise ValueError(f"unknown status tag kind: {kind!r}")
+        self.setText(text)
+        if self.property("kind") != kind:
+            set_property(self, "kind", kind)
+
+
 class InfoBanner(QFrame):
     """Dismissible message strip above the pages."""
 

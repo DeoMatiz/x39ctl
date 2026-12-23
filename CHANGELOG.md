@@ -29,6 +29,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `MAP:LO:HI` text, which is still available behind the **Raw events** toggle for byte-exact
   control. New `macro_blocks.py` holds the encoding helpers and `gui/macro_widgets.py` the
   painted block list and dialogs.
+- Keyboard reordering in the macro block list: `Ctrl+Up` / `Ctrl+Down` move the selected
+  block, matching the Up/Down buttons.
 
 ### Changed
 
@@ -51,6 +53,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   one action. **Restore factory function** unbinds the button and clears the cell only when no
   other button still references it; if all 20 cells are occupied the page explains how to free
   one. Hardware slots remain an implementation detail of the firmware and the CLI/API.
+- Macros page clarity pass: the button table shows short button names ("Main 4") with the
+  full description in the tooltip and a "Currently does" column where macro bindings are
+  highlighted against factory functions; the editor header uses a colour-coded status tag
+  ("No macro yet", "New · N events", "Unsaved · N events", "N events", "Empty macro",
+  "Invalid raw text", "No device"), **Save & assign** confirms with "Saved & assigned", and
+  the header and hint copy were shortened.
 
 ### Fixed
 

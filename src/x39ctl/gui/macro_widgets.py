@@ -343,7 +343,9 @@ class MacroBlockList(QListWidget):
         self.setSpacing(2)
         self.setMinimumHeight(164)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setToolTip("Double-click a block to edit it. Drag blocks to reorder them.")
+        self.setToolTip(
+            "Double-click a block to edit it. Drag blocks or press Ctrl+Up / Ctrl+Down to reorder them."
+        )
         self.itemDoubleClicked.connect(self._on_double_clicked)
 
     # -- model helpers -----------------------------------------------------
@@ -407,6 +409,21 @@ class MacroBlockList(QListWidget):
         if row >= 0:
             self.editRequested.emit(row)
 
+    def _move_row(self, row: int, target: int) -> bool:
+        """Swap the item at *row* with *target* and keep it current/selected."""
+        if not 0 <= row < self.count() or not 0 <= target < self.count():
+            return False
+        blocked = self.blockSignals(True)
+        try:
+            item = self.takeItem(row)
+            if item is not None:
+                self.insertItem(target, item)
+        finally:
+            self.blockSignals(blocked)
+        self.select_row(target)
+        self.orderChanged.emit()
+        return True
+
     def keyPressEvent(self, event: QKeyEvent) -> None:
         row = self.currentRow()
         key = event.key()
@@ -416,6 +433,15 @@ class MacroBlockList(QListWidget):
             return
         if row >= 0 and key == Qt.Key.Key_Delete:
             self.deleteRequested.emit(row)
+            event.accept()
+            return
+        if (
+            row >= 0
+            and event.modifiers() & Qt.KeyboardModifier.ControlModifier
+            and key in (Qt.Key.Key_Up, Qt.Key.Key_Down)
+        ):
+            target = row + (-1 if key == Qt.Key.Key_Up else 1)
+            self._move_row(row, target)
             event.accept()
             return
         super().keyPressEvent(event)

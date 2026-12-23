@@ -657,6 +657,40 @@ QLabel[role="chip"] {
     color: ${TEXT};
 }
 
+QLabel[role="status-tag"] {
+    background: #0B1526;
+    border: 1px solid ${BORDER_SOFT};
+    border-radius: 11px;
+    padding: 3px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    color: ${MUTED};
+}
+
+QLabel[role="status-tag"][kind="accent"] {
+    background: #172A4E;
+    border-color: #28406A;
+    color: #9CC0FF;
+}
+
+QLabel[role="status-tag"][kind="success"] {
+    background: #10231F;
+    border-color: #225246;
+    color: ${GREEN};
+}
+
+QLabel[role="status-tag"][kind="warning"] {
+    background: #2B2310;
+    border-color: #5B4A1E;
+    color: ${YELLOW};
+}
+
+QLabel[role="status-tag"][kind="danger"] {
+    background: #26141B;
+    border-color: #5A2A37;
+    color: ${RED};
+}
+
 QPushButton[effect="true"] {
     background: #0E182B;
     border: 1px solid ${BORDER_SOFT};

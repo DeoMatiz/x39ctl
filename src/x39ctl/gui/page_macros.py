@@ -10,7 +10,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Signal
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -40,7 +41,15 @@ from ..macro_blocks import classify_event
 from ..protocol import PROFILE_COUNT
 from .macro_widgets import BlockDialog, MacroBlockList, block_badge_icon
 from .service import DeviceService, DeviceState, read_state
-from .widgets import Card, Divider, PageHeader, make_action, make_button, make_label
+from .widgets import (
+    Card,
+    Divider,
+    PageHeader,
+    StatusTag,
+    make_action,
+    make_button,
+    make_label,
+)
 
 #: Labels for every physical button entry (key = button token passed to the API).
 BUTTON_LABELS: dict[str, str] = {
@@ -65,6 +74,14 @@ BUTTON_LABELS: dict[str, str] = {
     "extra:1": "Extra 1 \u00b7 Scroll Up (wheel)",
     "extra:2": "Extra 2 \u00b7 Scroll Down (wheel)",
 }
+
+#: Short physical names for the button table (the part of ``BUTTON_LABELS`` before " · ").
+SHORT_BUTTON_LABELS: dict[str, str] = {
+    token: label.split(" \u00b7 ", 1)[0] for token, label in BUTTON_LABELS.items()
+}
+
+#: Foreground for table rows backed by a macro (legible on SURFACE, CARD and selected CARD_ACTIVE).
+_MACRO_ACTION_COLOR = "#9CC0FF"
 
 #: Button tokens in canonical hardware order (canonical IDs 1..20).
 _BUTTON_TOKENS: tuple[str, ...] = tuple(
@@ -138,8 +155,8 @@ def _binding_summary(binding: ButtonBinding, block: MacroBlock | None) -> str:
         return binding.label
     loops = "" if binding.macro.loops == 1 else f" \u00b7 repeat \u00d7{binding.macro.loops}"
     if block is None or not block.events:
-        return "empty macro" + loops
-    return f"macro \u00b7 {_events_label(len(block.events))}{loops}"
+        return "Empty macro" + loops
+    return f"Macro \u00b7 {_events_label(len(block.events))}{loops}"
 
 
 class MacrosPage(QWidget):
@@ -166,9 +183,8 @@ class MacrosPage(QWidget):
 
         header = PageHeader(
             "Macros & buttons",
-            "Pick a button, build what it should do from mouse, keyboard, move and delay "
-            "blocks, then press Save & assign. x39ctl stores the macro and binds the button "
-            "for you.",
+            "Pick a button, build what it should do from Mouse, Key, Move and Delay blocks, "
+            "then press Save & assign. x39ctl stores the macro and binds the button for you.",
         )
         self.backup_button = make_button(
             "Backup maps", variant="ghost", tooltip="Save all button maps and macro cells to a JSON file"
@@ -207,15 +223,14 @@ class MacrosPage(QWidget):
         buttons_layout.addLayout(profile_row)
         buttons_layout.addWidget(
             make_label(
-                "Choose a button on the left. Its macro opens in the editor; any change is "
-                "written to the mouse only when you press Save & assign.",
+                "Choose a button to open its macro. Changes reach the mouse only when you save.",
                 "dim",
                 wrap=True,
             )
         )
 
         self.button_table = QTableWidget(len(_BUTTON_TOKENS), 2)
-        self.button_table.setHorizontalHeaderLabels(["Button", "Action"])
+        self.button_table.setHorizontalHeaderLabels(["Button", "Currently does"])
         self.button_table.verticalHeader().setVisible(False)
         self.button_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.button_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -246,7 +261,7 @@ class MacrosPage(QWidget):
         title_row = QHBoxLayout()
         title_row.setContentsMargins(0, 0, 0, 0)
         self.button_title = make_label("Main 1", "h3")
-        self.editor_state = make_label("No device", "chip")
+        self.editor_state = StatusTag("No device")
         title_row.addWidget(self.button_title)
         title_row.addStretch(1)
         title_row.addWidget(self.editor_state)
@@ -293,7 +308,7 @@ class MacrosPage(QWidget):
         block_actions = QHBoxLayout()
         block_actions.setContentsMargins(0, 0, 0, 0)
         block_actions.setSpacing(4)
-        hint = make_label("Double-click to edit \u00b7 drag to reorder", "dim")
+        hint = make_label("Enter edit \u00b7 Del remove \u00b7 Ctrl+\u2191/\u2193 move \u00b7 drag to reorder", "dim")
         self.block_hint = hint
         block_actions.addWidget(hint)
         block_actions.addStretch(1)
@@ -301,9 +316,11 @@ class MacrosPage(QWidget):
         self.delete_button = make_button(
             "Delete", variant="ghost", tooltip="Remove the selected block (Delete key)"
         )
-        self.up_button = make_button("Up", variant="ghost", tooltip="Move the selected block up")
+        self.up_button = make_button(
+            "Up", variant="ghost", tooltip="Move the selected block up (Ctrl+Up)"
+        )
         self.down_button = make_button(
-            "Down", variant="ghost", tooltip="Move the selected block down"
+            "Down", variant="ghost", tooltip="Move the selected block down (Ctrl+Down)"
         )
         for button in (self.edit_button, self.delete_button, self.up_button, self.down_button):
             button.setProperty("chip", True)
@@ -519,7 +536,8 @@ class MacrosPage(QWidget):
             self.button_table.clearContents()
             self.button_table.setRowCount(len(_BUTTON_TOKENS))
             for row, token in enumerate(_BUTTON_TOKENS):
-                name_item = QTableWidgetItem(BUTTON_LABELS[token])
+                name_item = QTableWidgetItem(SHORT_BUTTON_LABELS[token])
+                name_item.setToolTip(BUTTON_LABELS[token])
                 action_item = QTableWidgetItem("\u2014")
                 self.button_table.setItem(row, 0, name_item)
                 self.button_table.setItem(row, 1, action_item)
@@ -528,7 +546,7 @@ class MacrosPage(QWidget):
         self._loaded_key = None
         self._set_events([], dirty=False)
         self.button_title.setText(BUTTON_LABELS[self._selected_button])
-        self.editor_state.setText("No device")
+        self.editor_state.set_state("No device", "danger")
         self.binding_status.setText("Connect the mouse to read its macros.")
         self.left_warning.hide()
         self._update_enabled()
@@ -549,10 +567,25 @@ class MacrosPage(QWidget):
                 action_item = QTableWidgetItem()
                 self.button_table.setItem(row, 1, action_item)
             action_item.setText(action)
-            action_item.setToolTip(action)
+            font = action_item.font()
+            macro = binding.macro
+            if macro is not None:
+                action_item.setForeground(QColor(_MACRO_ACTION_COLOR))
+                font.setBold(True)
+                action_item.setToolTip(
+                    f"Macro in cell {macro.slot} of {MACRO_SLOT_COUNT} - repeat \u00d7{macro.loops}"
+                )
+            else:
+                action_item.setData(Qt.ItemDataRole.ForegroundRole, None)
+                font.setBold(False)
+                action_item.setToolTip("Factory function")
+            action_item.setFont(font)
             name_item = self.button_table.item(row, 0)
-            if name_item is not None:
-                name_item.setToolTip(f"{ref.name} ({ref.short})")
+            if name_item is None:
+                name_item = QTableWidgetItem()
+                self.button_table.setItem(row, 0, name_item)
+            name_item.setText(SHORT_BUTTON_LABELS[token])
+            name_item.setToolTip(BUTTON_LABELS[token])
 
     def _set_events(
         self,
@@ -611,18 +644,20 @@ class MacrosPage(QWidget):
         count = self.block_list.count()
         self.button_title.setText(BUTTON_LABELS[self._selected_button])
         if self._state is None:
-            self.editor_state.setText("No device")
+            self.editor_state.set_state("No device", "danger")
         elif self._raw_error:
-            self.editor_state.setText("invalid raw text")
+            self.editor_state.set_state("Invalid raw text", "danger")
         elif binding is not None and binding.macro is not None:
             if self._dirty or self._loops_touched:
-                self.editor_state.setText(f"{_events_label(count)} \u00b7 edited")
-            elif block is not None:
-                self.editor_state.setText(_slot_state(block))
+                self.editor_state.set_state(f"Unsaved \u00b7 {_events_label(count)}", "warning")
+            elif block is None or block.is_empty or block.is_unprogrammed:
+                self.editor_state.set_state("Empty macro", "neutral")
+            else:
+                self.editor_state.set_state(_slot_state(block), "success")
         elif self._dirty or count:
-            self.editor_state.setText(f"{_events_label(count)} \u00b7 new macro")
+            self.editor_state.set_state(f"New \u00b7 {_events_label(count)}", "accent")
         else:
-            self.editor_state.setText("no macro yet")
+            self.editor_state.set_state("No macro yet", "neutral")
 
     def _update_raw_error(self) -> None:
         if self._raw_error:
@@ -981,7 +1016,7 @@ class MacrosPage(QWidget):
         if isinstance(result, DeviceState):
             self.service.publish(result)
         if flash:
-            self.save_button.flash_success()
+            self.save_button.flash_success("Saved & assigned")
         self.message.emit("success", text)
 
     def _on_result(self, result: object, text: str) -> None:

@@ -594,15 +594,19 @@ def test_macros_page_lists_buttons_and_assignments(make_window, qapp: QApplicati
     assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
     page = window.macros_page
     assert page.button_table.rowCount() == 20
-    assert page.button_table.item(0, 0).text() == "Main 1 \u00b7 left click"
+    assert page.button_table.horizontalHeaderItem(1).text() == "Currently does"
+    assert page.button_table.item(0, 0).text() == "Main 1"
+    assert page.button_table.item(0, 0).toolTip() == "Main 1 \u00b7 left click"
     assert page.button_table.item(0, 1).text() == "left click"
-    assert page.button_table.item(3, 0).text() == "Main 4 \u00b7 Fire key"
+    assert page.button_table.item(3, 0).text() == "Main 4"
     assert page.button_table.item(3, 1).text() == "Fire key"
-    assert page.button_table.item(4, 0).text() == "Main 5 \u00b7 DPI +"
+    assert page.button_table.item(4, 0).text() == "Main 5"
     assert page.button_table.item(4, 1).text() == "DPI +"
-    assert page.button_table.item(5, 0).text() == "Main 6 \u00b7 DPI -"
-    assert page.button_table.item(18, 0).text() == "Extra 1 \u00b7 Scroll Up (wheel)"
-    assert page.button_table.item(19, 0).text() == "Extra 2 \u00b7 Scroll Down (wheel)"
+    assert page.button_table.item(5, 0).text() == "Main 6"
+    assert page.button_table.item(18, 0).text() == "Extra 1"
+    assert page.button_table.item(18, 0).toolTip() == "Extra 1 \u00b7 Scroll Up (wheel)"
+    assert page.button_table.item(19, 0).text() == "Extra 2"
+    assert page.button_table.item(19, 0).toolTip() == "Extra 2 \u00b7 Scroll Down (wheel)"
     assert page.save_button.text() == "Save && assign"
     page.save_button.flash_success()
     assert page.save_button.text() == "\u2713 Applied"
@@ -611,7 +615,9 @@ def test_macros_page_lists_buttons_and_assignments(make_window, qapp: QApplicati
     assert page.selected_button == "main:1"
     assert page.selected_slot is None
     assert page.button_title.text() == "Main 1 \u00b7 left click"
-    assert page.editor_state.text() == "no macro yet"
+    assert page.editor_state.text() == "No macro yet"
+    assert page.editor_state.property("kind") == "neutral"
+    assert page.editor_state.property("role") == "status-tag"
     assert page.save_button.isEnabled() is False
     assert page.unbind_button.isEnabled() is False
     assert page.binding_status.text() == "Profile 1 \u00b7 main 1: left click"
@@ -640,7 +646,8 @@ def test_macros_page_save_and_restore_assigns_button(make_window, qapp: QApplica
     page.select_button("main:4")
     page.editor.setPlainText("1:1:0\n1:1:1")
     assert page._dirty is True
-    assert page.editor_state.text() == "2 events \u00b7 new macro"
+    assert page.editor_state.text() == "New \u00b7 2 events"
+    assert page.editor_state.property("kind") == "accent"
     assert page.save_button.isEnabled() is True
     page.save_button.click()
     assert wait_until(
@@ -661,15 +668,25 @@ def test_macros_page_save_and_restore_assigns_button(make_window, qapp: QApplica
     assert page._dirty is False
     assert page.selected_slot == 1
     assert page.editor_state.text() == "2 events"
-    assert page.binding_status.text() == "Profile 1 \u00b7 main 4: macro \u00b7 2 events \u00b7 cell 1 of 20"
-    assert page.button_table.item(3, 1).text() == "macro \u00b7 2 events"
+    assert page.editor_state.property("kind") == "success"
+    assert page.save_button.text() == "\u2713 Saved && assigned"
+    page.save_button.reset_feedback()
+    assert page.save_button.text() == "Save && assign"
+    assert page.binding_status.text() == "Profile 1 \u00b7 main 4: Macro \u00b7 2 events \u00b7 cell 1 of 20"
+    assert page.button_table.item(3, 1).text() == "Macro \u00b7 2 events"
+    assert page.button_table.item(3, 1).toolTip() == "Macro in cell 1 of 20 - repeat \u00d71"
+    assert page.button_table.item(3, 1).font().bold() is True
+    assert page.button_table.item(0, 1).toolTip() == "Factory function"
+    assert page.button_table.item(0, 1).font().bold() is False
+    assert page.button_table.item(0, 1).data(Qt.ItemDataRole.ForegroundRole) is None
     assert page.save_button.isEnabled() is False
     assert page.unbind_button.isEnabled() is True
 
     # Changing only the repeat count can be saved without touching the blocks.
     page.loops_spin.setValue(2)
     assert page.save_button.isEnabled() is True
-    assert page.editor_state.text() == "2 events \u00b7 edited"
+    assert page.editor_state.text() == "Unsaved \u00b7 2 events"
+    assert page.editor_state.property("kind") == "warning"
     page.save_button.click()
     assert wait_until(
         qapp,
@@ -681,7 +698,7 @@ def test_macros_page_save_and_restore_assigns_button(make_window, qapp: QApplica
     )
     assert bytes(transport.memory[main4_entry : main4_entry + 4]) == bytes((0x91, 0, 2, 0))
     assert page.binding_status.text() == (
-        "Profile 1 \u00b7 main 4: macro \u00b7 2 events \u00b7 repeat \u00d72 \u00b7 cell 1 of 20"
+        "Profile 1 \u00b7 main 4: Macro \u00b7 2 events \u00b7 repeat \u00d72 \u00b7 cell 1 of 20"
     )
 
     # A second button gets the next free cell instead of overwriting the first macro.
@@ -756,9 +773,10 @@ def test_macros_page_assigns_numeric_side_button(make_window, qapp: QApplication
     assert bytes(transport.memory[main_entry : main_entry + 4]) == DEFAULT_BUTTON_ENTRIES[4]
     assert "side 5: macro saved and assigned (2 events, repeat \u00d72)" in window.banner.message.text()
     assert page.binding_status.text() == (
-        "Profile 1 \u00b7 side 5: macro \u00b7 2 events \u00b7 repeat \u00d72 \u00b7 cell 1 of 20"
+        "Profile 1 \u00b7 side 5: Macro \u00b7 2 events \u00b7 repeat \u00d72 \u00b7 cell 1 of 20"
     )
-    assert page.button_table.item(10, 1).text() == "macro \u00b7 2 events \u00b7 repeat \u00d72"
+    assert page.button_table.item(10, 1).text() == "Macro \u00b7 2 events \u00b7 repeat \u00d72"
+    assert page.button_table.item(10, 1).toolTip() == "Macro in cell 1 of 20 - repeat \u00d72"
 
     page.unbind_button.click()
     assert wait_until(
@@ -911,7 +929,8 @@ def test_macros_page_validation_import_clear_apply_and_backup(
     assert page.editor.toPlainText() == ""
     assert page._dirty is True
     assert page.save_button.isEnabled() is False
-    assert page.editor_state.text() == "0 events \u00b7 edited"
+    assert page.editor_state.text() == "Unsaved \u00b7 0 events"
+    assert page.editor_state.property("kind") == "warning"
     assert service.last_state.macros.slots[0].events == (
         MacroEvent(132, 40, 0),
         MacroEvent(1, 1, 0),
@@ -965,7 +984,8 @@ def test_macro_block_editor_adds_edits_reorders_and_saves(make_window, qapp: QAp
     assert page._dirty is True
     assert page.save_button.isEnabled() is True
     assert page.editor.toPlainText() == "129:1:0\n6:5:0\n1:1:0"
-    assert page.editor_state.text() == "3 events \u00b7 new macro"
+    assert page.editor_state.text() == "New \u00b7 3 events"
+    assert page.editor_state.property("kind") == "accent"
     assert page.block_list.current_row() == 2
 
     # Add the ordinary keyboard key X (usage 0x1B): down, up.
@@ -1084,7 +1104,8 @@ def test_macro_block_editor_adds_edits_reorders_and_saves(make_window, qapp: QAp
     assert page._dirty is False
     assert page.save_button.isEnabled() is False
     assert page.editor_state.text() == "6 events"
-    assert page.button_table.item(4, 1).text() == "macro \u00b7 6 events"
+    assert page.editor_state.property("kind") == "success"
+    assert page.button_table.item(4, 1).text() == "Macro \u00b7 6 events"
     assert window.banner.kind == "success"
     assert "main 5: macro saved and assigned (6 events, repeat \u00d71)" in window.banner.message.text()
 
@@ -1108,7 +1129,8 @@ def test_macro_raw_mode_syncs_blocks_and_reports_errors(make_window, qapp: QAppl
     page.editor.setPlainText("129:1:0\nbogus")
     assert page.raw_error_label.isHidden() is False
     assert "line 2" in page.raw_error_label.text()
-    assert page.editor_state.text() == "invalid raw text"
+    assert page.editor_state.text() == "Invalid raw text"
+    assert page.editor_state.property("kind") == "danger"
     # The last valid blocks stay on screen until the text parses again.
     assert page.block_list.count() == 4
     page.save_button.click()
@@ -1119,7 +1141,96 @@ def test_macro_raw_mode_syncs_blocks_and_reports_errors(make_window, qapp: QAppl
     page.editor.setPlainText("132:27:0\n4:27:0")
     assert page.raw_error_label.isHidden() is True
     assert page.block_list.events() == [MacroEvent(132, 27, 0), MacroEvent(4, 27, 0)]
-    assert page.editor_state.text() == "2 events \u00b7 new macro"
+    assert page.editor_state.text() == "New \u00b7 2 events"
+    assert page.editor_state.property("kind") == "accent"
+
+
+def test_macro_block_list_ctrl_arrows_reorder_blocks(make_window, qapp: QApplication) -> None:
+    from PySide6.QtTest import QTest
+
+    window, service, _transport = make_window()
+    assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
+    page = window.macros_page
+    page.select_button("main:4")
+    page.editor.setPlainText("129:1:0\n6:10:0\n1:1:0")
+    assert page.block_list.count() == 3
+    page.block_list.select_row(1)
+
+    # Ctrl+Down swaps the selected block with the one below and keeps it selected.
+    QTest.keyClick(page.block_list, Qt.Key.Key_Down, Qt.KeyboardModifier.ControlModifier)
+    assert page.block_list.events() == [
+        MacroEvent(129, 1, 0),
+        MacroEvent(1, 1, 0),
+        MacroEvent(6, 10, 0),
+    ]
+    assert page.block_list.current_row() == 2
+    assert page.editor.toPlainText() == "129:1:0\n1:1:0\n6:10:0"
+    assert page._dirty is True
+    assert page.editor_state.text() == "New \u00b7 3 events"
+    assert page.editor_state.property("kind") == "accent"
+
+    # Ctrl+Down at the last block is ignored.
+    QTest.keyClick(page.block_list, Qt.Key.Key_Down, Qt.KeyboardModifier.ControlModifier)
+    assert page.block_list.current_row() == 2
+    assert page.block_list.events()[-1] == MacroEvent(6, 10, 0)
+
+    # Ctrl+Up moves the block back up and rewrites the raw editor text.
+    QTest.keyClick(page.block_list, Qt.Key.Key_Up, Qt.KeyboardModifier.ControlModifier)
+    assert page.block_list.events() == [
+        MacroEvent(129, 1, 0),
+        MacroEvent(6, 10, 0),
+        MacroEvent(1, 1, 0),
+    ]
+    assert page.block_list.current_row() == 1
+    assert page.editor.toPlainText() == "129:1:0\n6:10:0\n1:1:0"
+
+    # Ctrl+Up at the first block is ignored.
+    page.block_list.select_row(0)
+    QTest.keyClick(page.block_list, Qt.Key.Key_Up, Qt.KeyboardModifier.ControlModifier)
+    assert page.block_list.current_row() == 0
+    assert page.block_list.events()[0] == MacroEvent(129, 1, 0)
+
+    # Plain arrow keys still navigate without reordering.
+    QTest.keyClick(page.block_list, Qt.Key.Key_Down)
+    assert page.block_list.current_row() == 1
+    assert page.block_list.events() == [
+        MacroEvent(129, 1, 0),
+        MacroEvent(6, 10, 0),
+        MacroEvent(1, 1, 0),
+    ]
+    assert page.block_hint.text() == "Enter edit \u00b7 Del remove \u00b7 Ctrl+\u2191/\u2193 move \u00b7 drag to reorder"
+
+
+def test_macros_page_empty_macro_binding_and_no_device_states(
+    make_window, qapp: QApplication
+) -> None:
+    from x39ctl.gui.page_macros import MacrosPage
+
+    fake = FakeTransport()
+    # Main 3 is bound to cell 5 (all 0xFF, unprogrammed) with repeat 2.
+    main3_entry = PROFILE_ADDRESSES[0] + BUTTON_TABLE_OFFSET + 4 * 2
+    fake.memory[main3_entry : main3_entry + 4] = bytes((0x91, 4, 2, 0))
+    window, service, _transport = make_window(transport=fake)
+    assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
+    page = window.macros_page
+
+    page.select_button("main:3")
+    assert page.editor_state.text() == "Empty macro"
+    assert page.editor_state.property("kind") == "neutral"
+    assert page.button_table.item(2, 1).text() == "Empty macro \u00b7 repeat \u00d72"
+    assert page.button_table.item(2, 1).toolTip() == "Macro in cell 5 of 20 - repeat \u00d72"
+    assert page.binding_status.text() == (
+        "Profile 1 \u00b7 main 3: Empty macro \u00b7 repeat \u00d72 \u00b7 cell 5 of 20"
+    )
+
+    offline = MacrosPage(service)
+    assert offline.editor_state.text() == "No device"
+    assert offline.editor_state.property("kind") == "danger"
+    assert offline.editor_state.property("role") == "status-tag"
+    assert offline.editor_state.focusPolicy() == Qt.FocusPolicy.NoFocus
+    assert offline.button_table.item(0, 0).text() == "Main 1"
+    assert offline.button_table.item(0, 0).toolTip() == "Main 1 \u00b7 left click"
+    offline.deleteLater()
 
 
 def test_block_dialog_builds_each_block_kind(qapp: QApplication) -> None:
