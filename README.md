@@ -155,9 +155,9 @@ x39ctl --dry-run gui    # inspect the mouse without writing anything
 | **Overview** | Live snapshot built around a top-down render of the mouse: click any of its 20 buttons to jump straight to that button's macro binding. Shows the active profile, current DPI, lighting summary, a DPI chart and a table of all five profiles. One-click full backup. |
 | **DPI stages** | Edit X/Y DPI and link flags for all five stages, choose the active stage, and apply only what changed. A **Stage map** card draws the sensitivity curve of the profile next to the editor. |
 | **Lighting** | Per-profile effect picker (including experimental effects), colour field with palette, brightness/speed sliders and a live mouse preview that mirrors the selected effect, colour and speed. |
-| **Macros & buttons** | Button-first macro editor. Pick a profile and one of the 20 physical buttons (6 main, 12 side, 2 extra); its current macro opens on the right, or an empty editor if it has none. Build the macro from blocks: mouse buttons (click, hold, release), ordinary **keyboard keys** next to mouse actions, relative cursor moves and delays (10 ms steps). Double-click a block to edit it, drag or use Up/Down to reorder. **Save & assign** stores the macro and binds it to that button in one step, choosing a free hardware cell automatically (or reusing the cell the button already uses); **Restore factory function** removes the macro and frees the cell when no other button uses it. A **Raw events** toggle shows the underlying `MAP:LO:HI` triples, vendor `.MSMACRO` files can be imported, and maps/macros can be applied or backed up. |
+| **Macros & buttons** | Button-first macro editor. Pick a profile and one of the 20 physical buttons (6 main, 12 side, 2 extra); its current macro opens on the right, or an empty editor if it has none. The button table shows what each button currently does (factory function, DPI action, macro or empty macro). Build the macro from blocks: mouse buttons (click, hold, release), ordinary **keyboard keys** next to mouse actions, relative cursor moves and delays (10 ms steps). Double-click or press Enter to edit a block, press Delete to remove it, drag or use Ctrl+Up / Ctrl+Down (or Up/Down) to reorder. Unsaved edits are kept as in-memory drafts per profile and button — switch to another button and back and the draft is still there, marked amber in the table; nothing reaches the mouse until you press **Save & assign** (or Ctrl+S on this page), which stores the macro and binds it to that button in one step, choosing a free hardware cell automatically (or reusing the cell the button already uses). **Restore factory function** removes the macro and frees the cell when no other button uses it. A **Raw events** toggle shows the underlying `MAP:LO:HI` triples, vendor `.MSMACRO` files can be imported, and maps/macros can be applied or backed up. |
 | **Presets & backups** | Save presets, browse automatic backups, restore a DPI block, a lighting record or a full preset. |
-| **Settings & about** | Device details, dry-run switch, backup folder, version and useful links. |
+| **Settings & about** | Device details, dry-run switch, backup folder, keyboard shortcuts, version and useful links. |
 
 <p align="center">
   <img src="docs/assets/gui-lighting.png" alt="x39ctl GUI — Lighting tab" width="820">
@@ -174,9 +174,11 @@ move blocks can be edited directly by double-clicking them.
 
 The sidebar groups the device pages and the tools, primary actions are single buttons that
 show progress and confirm success in place, and the interface uses one dark palette with a
-single accent colour. Short transitions (bar reveals, hover highlights, the live mouse glow)
-can be disabled with `X39CTL_REDUCED_MOTION=1` or by setting the Qt app property
-`reducedMotion` to `true`.
+single accent colour. Keyboard shortcuts: `Ctrl+R` / `F5` refresh, `Ctrl+1` … `Ctrl+6` switch
+pages, `Ctrl+S` saves the macro on the Macros & buttons page, `Enter` / `Delete` edit or remove
+the selected block and `Ctrl+Up` / `Ctrl+Down` move it. Short transitions (page and banner
+fades, bar reveals, hover highlights, the live mouse glow) can be disabled with
+`X39CTL_REDUCED_MOTION=1` or by setting the Qt app property `reducedMotion` to `true`.
 
 HID traffic runs on a single worker thread, so the window stays responsive; connection state,
 busy indicator and success/error banners keep you informed. If the `gui` extra is not

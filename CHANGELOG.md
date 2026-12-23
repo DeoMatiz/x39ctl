@@ -62,8 +62,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   page header and summaries sit next to the controls they describe.
 - Removed the **Reload** button from the DPI page header; background polling keeps the page
   in sync with the mouse.
-- Refreshed `docs/assets/gui-overview.png` and `docs/assets/gui-lighting.png`; added
-  `docs/assets/gui-macros.png`.
+- Refreshed `docs/assets/gui-overview.png`, `docs/assets/gui-lighting.png` and
+  `docs/assets/gui-macros.png` to match the current macros table, unsaved-draft markers,
+  sidebar and focus styling.
 - Macro page: the slot table uses a denser font so slot summaries are no longer cut off, and
   the button-binding status moved into the card heading to keep the page within one screen.
 - **Macros & buttons** is now button-first. The raw 20-slot table and the separate binding card
