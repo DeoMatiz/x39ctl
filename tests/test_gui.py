@@ -1745,3 +1745,177 @@ def test_overview_mouse_click_opens_macro_binding(make_window, qapp: QApplicatio
     assert window.macros_page.selected_button == "side:5"
     assert window.macros_page.button_table.currentRow() == 10
     assert window.overview.mouse_view._active == "side:5"
+
+
+def test_action_button_morphs_into_spinner_and_check(qapp: QApplication, monkeypatch) -> None:
+    from PySide6.QtTest import QTest
+
+    from x39ctl.gui.widgets import ActionButton
+
+    monkeypatch.delenv("X39CTL_REDUCED_MOTION", raising=False)
+    button = ActionButton("Apply changes")
+    button.resize(button.sizeHint())
+    button.show()
+    qapp.processEvents()
+    full = button.width()
+    assert full >= 100
+    assert button.property("variant") == "primary"
+    button.set_busy(True)
+    assert button.state == "busy"
+    QTest.qWait(320)
+    assert button.width() <= button.height() + 2
+    assert button._spin_angle >= 0.0
+    button.flash_success("Applied")
+    assert button.text() == "\u2713 Applied"
+    assert button.state == "success"
+    QTest.qWait(170)
+    assert 0.0 < button._check_progress < 1.0
+    assert button._pop > 0.0
+    for _ in range(80):
+        if button.state == "idle":
+            break
+        QTest.qWait(50)
+    assert button.state == "idle"
+    assert button.text() == "Apply changes"
+    assert button.width() >= full
+    assert button.width() == button.sizeHint().width()
+    assert button._check_progress == 0.0
+    button.close()
+
+
+def test_action_button_reduced_motion_snaps(qapp: QApplication, monkeypatch) -> None:
+    from PySide6.QtTest import QTest
+
+    from x39ctl.gui.widgets import ActionButton
+
+    monkeypatch.setenv("X39CTL_REDUCED_MOTION", "1")
+    button = ActionButton("Apply")
+    button.resize(button.sizeHint())
+    button.show()
+    qapp.processEvents()
+    full = button.width()
+    button.flash_success("Applied")
+    assert button.state == "success"
+    assert button._check_progress == 1.0
+    assert button.width() == button.height()
+    QTest.qWait(1050)
+    assert button.state == "idle"
+    assert button.text() == "Apply"
+    assert button.width() >= full
+    assert button.width() == button.sizeHint().width()
+    button.close()
+
+
+def test_sidebar_rail_slides_pill_and_respects_reduced_motion(
+    make_window, monkeypatch, qapp: QApplication
+) -> None:
+    from PySide6.QtTest import QTest
+
+    from x39ctl.gui.sidebar import EXPANDED_WIDTH, RAIL_WIDTH
+
+    window, _service, _transport = make_window(auto_refresh=False)
+    monkeypatch.delenv("X39CTL_REDUCED_MOTION", raising=False)
+    window.show()
+    qapp.processEvents()
+    sidebar = window.sidebar
+    assert sidebar.is_rail is False
+    assert sidebar.width() == EXPANDED_WIDTH
+    sidebar._nav_buttons[0].setChecked(True)
+    sidebar.set_active(0, animate=False)
+    start = sidebar.pill_rect()
+    assert not start.isNull()
+
+    window._nav_buttons[3].click()
+    assert window.stack.currentIndex() == 3
+    QTest.qWait(40)
+    mid = sidebar.pill_rect()
+    target = sidebar._target_for(3)
+    assert not target.isNull()
+    assert abs(mid.y() - target.y()) > 1.0
+    QTest.qWait(520)
+    assert abs(sidebar.pill_rect().y() - target.y()) < 0.75
+    assert abs(sidebar.pill_rect().width() - target.width()) < 0.75
+
+    sidebar.toggle_button.click()
+    assert sidebar.is_rail is True
+    assert sidebar.toggle_button.angle < 180.0
+    QTest.qWait(620)
+    assert sidebar.width() == RAIL_WIDTH
+    assert abs(sidebar.toggle_button.angle - 180.0) < 0.01
+    assert sidebar._nav_buttons[0]._label_alpha == 0.0
+    assert sidebar.version_chip.isVisible() is False
+    assert sidebar.status_pill.text.isVisible() is False
+    assert sidebar.toggle_button.toolTip() == "Expand sidebar"
+
+    monkeypatch.setenv("X39CTL_REDUCED_MOTION", "1")
+    sidebar.toggle_rail()
+    assert sidebar.is_rail is False
+    assert sidebar.width() == EXPANDED_WIDTH
+    assert sidebar.toggle_button.angle == 0.0
+    assert sidebar.status_pill.text.isVisible() is True
+    window.close()
+
+
+def test_lighting_effect_picker_slides_highlight(
+    make_window, monkeypatch, qapp: QApplication
+) -> None:
+    from PySide6.QtTest import QTest
+
+    window, _service, _transport = make_window()
+    monkeypatch.delenv("X39CTL_REDUCED_MOTION", raising=False)
+    window.show()
+    assert wait_until(qapp, lambda: window._connected and not window._busy)
+    window.navigate(2)
+    qapp.processEvents()
+    page = window.lighting_page
+    grid = page._effect_grid
+    assert page._effect_buttons[0].isChecked()
+    grid.sync(animate=False)
+    start = grid.pill_rect()
+    assert not start.isNull()
+
+    page._effect_buttons[2].click()
+    assert page._mode_key == 2
+    QTest.qWait(40)
+    mid = grid.pill_rect()
+    assert mid.x() > start.x() + 1.0
+    QTest.qWait(380)
+    final = grid.pill_rect()
+    target = page._effect_buttons[2]
+    assert abs(final.x() - target.x()) < 1.0
+    assert abs(final.width() - target.width()) < 1.0
+
+    monkeypatch.setenv("X39CTL_REDUCED_MOTION", "1")
+    page._effect_buttons[4].click()
+    snapped = grid.pill_rect()
+    target = page._effect_buttons[4]
+    assert abs(snapped.x() - target.x()) < 1.0
+    window.close()
+
+
+def test_macros_profile_dropdown_selects_with_keyboard(
+    make_window, qapp: QApplication
+) -> None:
+    from PySide6.QtTest import QTest
+
+    from x39ctl.gui.dropdown import PopupDropdown
+
+    window, _service, _transport = make_window(auto_refresh=False)
+    window.show()
+    qapp.processEvents()
+    page = window.macros_page
+    combo = page.profile_combo
+    assert isinstance(combo, PopupDropdown)
+    assert [combo.itemText(i) for i in range(combo.count())] == [
+        f"Profile {i + 1}" for i in range(5)
+    ]
+    combo.showPopup()
+    assert combo.isPopupOpen()
+    QTest.qWait(450)
+    QTest.keyClick(combo, Qt.Key.Key_Down)
+    QTest.qWait(240)
+    QTest.keyClick(combo._popup, Qt.Key.Key_Return)
+    assert combo.isPopupOpen() is False
+    assert combo.currentIndex() == 1
+    assert page._loaded_profile == 1
+    window.close()

@@ -15,7 +15,6 @@ from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QComboBox,
     QDialog,
     QFileDialog,
     QHBoxLayout,
@@ -42,6 +41,7 @@ from ..macro_blocks import classify_event
 from ..protocol import PROFILE_COUNT
 from . import theme
 from .macro_widgets import BlockDialog, MacroBlockList, block_badge_icon
+from .dropdown import PopupDropdown
 from .service import DeviceService, DeviceState, read_state
 from .widgets import (
     Card,
@@ -224,11 +224,7 @@ class MacrosPage(QWidget):
         profile_row.setContentsMargins(0, 0, 0, 0)
         profile_row.setSpacing(8)
         profile_row.addWidget(make_label("PROFILE", "eyebrow"))
-        self.profile_combo = QComboBox()
-        self.profile_combo.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
-        )
-        self.profile_combo.setMinimumContentsLength(9)
+        self.profile_combo = PopupDropdown()
         for profile in range(PROFILE_COUNT):
             self.profile_combo.addItem(f"Profile {profile + 1}", profile)
         self.profile_combo.currentIndexChanged.connect(self._on_profile_changed)

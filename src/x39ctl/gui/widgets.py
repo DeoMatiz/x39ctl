@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import math
 from typing import ClassVar
 
 from PySide6.QtCore import (
     QEasingCurve,
+    QEvent,
     QPointF,
     QPropertyAnimation,
     QRectF,
@@ -15,11 +17,13 @@ from PySide6.QtCore import (
     QVariantAnimation,
     Signal,
 )
-from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen
+from PySide6.QtGui import QBrush, QColor, QEnterEvent, QFont, QLinearGradient, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import (
     QAbstractButton,
+    QButtonGroup,
     QFrame,
     QGraphicsOpacityEffect,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -94,7 +98,15 @@ def make_button(
 
 
 class ActionButton(QPushButton):
-    """Primary action button that confirms a successful write in place."""
+    """Primary action button that morphs into a spinner and a success check.
+
+    Mirrors the reference action button: pressing it folds the label away into
+    a circle while a spinner turns, the circle then turns mint, pops slightly,
+    draws a check mark with an inner pulse ring and widens back to the label.
+    """
+
+    _HOLD_MS = 950
+    _INSET = 3.5
 
     def __init__(
         self,
@@ -109,21 +121,555 @@ class ActionButton(QPushButton):
         if tooltip:
             self.setToolTip(tooltip)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._reset_timer = QTimer(self)
-        self._reset_timer.setSingleShot(True)
-        self._reset_timer.setInterval(2200)
-        self._reset_timer.timeout.connect(self.reset_feedback)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+
+        self._state = "idle"
+        self._full_width: float | None = None
+        self._hovered = False
+        self._pressed = False
+        self._spin_angle = 0.0
+        self._check_progress = 0.0
+        self._ring_progress = 1.0
+        self._pop = 0.0
+        self._label_alpha = 1.0
+        self._width_anim: QVariantAnimation | None = None
+        self._effect_anims: list[QVariantAnimation] = []
+
+        self._spin_timer = QTimer(self)
+        self._spin_timer.setInterval(16)
+        self._spin_timer.timeout.connect(self._spin_step)
+        self._hold_timer = QTimer(self)
+        self._hold_timer.setSingleShot(True)
+        self._hold_timer.setInterval(self._HOLD_MS)
+        self._hold_timer.timeout.connect(self._expand_back)
+        self._ring_timer = QTimer(self)
+        self._ring_timer.setSingleShot(True)
+        self._ring_timer.setInterval(90)
+        self._ring_timer.timeout.connect(self._start_ring)
+
+    # -- public API --------------------------------------------------------
+    @property
+    def state(self) -> str:
+        """``idle``, ``busy``, ``success`` or the transient morph phases."""
+        return self._state
+
+    @property
+    def is_busy(self) -> bool:
+        return self._state in ("busy", "success-pending")
+
+    def _base_width(self) -> int:
+        plain = escape_mnemonic(self._base_text).replace("&&", "&")
+        return max(52, self.fontMetrics().horizontalAdvance(plain) + 50)
+
+    def sizeHint(self) -> QSize:
+        return QSize(self._base_width(), 44)
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(44, 44)
+
+    def set_busy(self, busy: bool) -> None:
+        """Show (or stop showing) the rotating spinner while work runs."""
+        if busy:
+            if self._state in ("busy", "success", "success-pending"):
+                return
+            self._hold_timer.stop()
+            self._ring_timer.stop()
+            self._state = "busy"
+            self._pressed = False
+            if animations_enabled():
+                self._spin_angle = 0.0
+                self._spin_timer.start()
+            self._begin_shrink(self._noop)
+            self.update()
+        else:
+            self.clear_busy()
+
+    def clear_busy(self) -> None:
+        """Leave the busy state without a success confirmation (on failure)."""
+        if self._state != "busy":
+            return
+        self._spin_timer.stop()
+        self._expand_to_idle()
 
     def flash_success(self, text: str = "Applied") -> None:
-        """Briefly morph into a success state after a verified write."""
+        """Morph into a mint check mark, then widen back to the base label."""
+        self._hold_timer.stop()
+        self._ring_timer.stop()
         self.setText(escape_mnemonic(f"\u2713 {text}"))
         set_property(self, "state", "success")
-        self._reset_timer.start()
+        self._pressed = False
+        if self._state == "busy":
+            self._spin_timer.stop()
+            self._stop_width_animation()
+            self._set_width_value(float(self.height()))
+            self._begin_success()
+        elif self._state == "idle":
+            self._state = "success-pending"
+            self._begin_shrink(self._begin_success)
+        else:
+            self._begin_success()
+        self.update()
 
     def reset_feedback(self) -> None:
-        self._reset_timer.stop()
+        self._hold_timer.stop()
+        self._ring_timer.stop()
+        self._spin_timer.stop()
+        self._stop_width_animation()
+        self._stop_effect_anims()
         self.setText(escape_mnemonic(self._base_text))
         set_property(self, "state", "")
+        self._state = "idle"
+        self._full_width = None
+        self._check_progress = 0.0
+        self._ring_progress = 1.0
+        self._pop = 0.0
+        self._label_alpha = 1.0
+        self.setMinimumWidth(0)
+        self.setMaximumWidth(16777215)
+        self.updateGeometry()
+        self.update()
+
+    # -- width morphing ----------------------------------------------------
+    def _noop(self) -> None:
+        pass
+
+    def _stop_width_animation(self) -> None:
+        if self._width_anim is not None:
+            self._width_anim.stop()
+            self._width_anim = None
+
+    def _stop_effect_anims(self) -> None:
+        for animation in self._effect_anims:
+            animation.stop()
+        self._effect_anims.clear()
+
+    def _set_width_value(self, value: float) -> None:
+        self.setFixedWidth(max(1, round(value)))
+
+    def _begin_shrink(self, after) -> None:  # type: ignore[no-untyped-def]
+        if self._full_width is None:
+            self._full_width = float(max(self.width(), self._base_width()))
+        target = float(self.height())
+        self._stop_width_animation()
+        if not animations_enabled():
+            self._label_alpha = 0.0
+            self._set_width_value(target)
+            after()
+            return
+        start = float(max(self.width(), int(target)))
+        animation = QVariantAnimation(self)
+        animation.setStartValue(start)
+        animation.setEndValue(target)
+        animation.setDuration(240)
+        animation.setEasingCurve(QEasingCurve(QEasingCurve.Type.InOutCubic))
+
+        def step(value: float) -> None:
+            self._set_width_value(value)
+            full = self._full_width or value
+            span = max(1.0, full - target)
+            self._label_alpha = max(0.0, min(1.0, (value - target) / span))
+            self.update()
+
+        animation.valueChanged.connect(lambda value: step(float(value)))
+        animation.finished.connect(after)
+        self._width_anim = animation
+        animation.start()
+
+    def _run_effect_anim(self, start: float, end: float, ms: int, easing, step) -> None:  # type: ignore[no-untyped-def]
+        animation = QVariantAnimation(self)
+        animation.setStartValue(start)
+        animation.setEndValue(end)
+        animation.setDuration(ms)
+        animation.setEasingCurve(easing)
+        animation.valueChanged.connect(lambda value: step(float(value)))
+        animation.finished.connect(lambda: self._effect_anims.remove(animation) if animation in self._effect_anims else None)
+        self._effect_anims.append(animation)
+        animation.start()
+
+    def _begin_success(self) -> None:
+        self._state = "success"
+        self._spin_timer.stop()
+        self._label_alpha = 0.0
+        self._check_progress = 0.0
+        self._ring_progress = 1.0
+        self._pop = 0.0
+        self._stop_effect_anims()
+        if animations_enabled():
+            self._run_effect_anim(
+                0.0,
+                1.0,
+                300,
+                QEasingCurve(QEasingCurve.Type.OutCubic),
+                self._set_check_progress,
+            )
+            pop = QVariantAnimation(self)
+            pop.setDuration(520)
+            pop.setKeyValueAt(0.0, 0.0)
+            pop.setKeyValueAt(0.32, 1.0)
+            pop.setKeyValueAt(1.0, 0.0)
+            pop.valueChanged.connect(lambda value: self._set_pop(float(value)))
+            pop.finished.connect(
+                lambda: self._effect_anims.remove(pop) if pop in self._effect_anims else None
+            )
+            self._effect_anims.append(pop)
+            pop.start()
+            self._ring_timer.start()
+        else:
+            self._check_progress = 1.0
+        self._hold_timer.start()
+        self.update()
+
+    def _set_check_progress(self, value: float) -> None:
+        self._check_progress = max(0.0, min(1.0, value))
+        self.update()
+
+    def _set_pop(self, value: float) -> None:
+        self._pop = max(0.0, min(1.0, value))
+        self.update()
+
+    def _start_ring(self) -> None:
+        if self._state != "success":
+            return
+        if not animations_enabled():
+            self._ring_progress = 1.0
+            return
+        self._run_effect_anim(
+            0.0,
+            1.0,
+            680,
+            QEasingCurve(QEasingCurve.Type.OutCubic),
+            self._set_ring_progress,
+        )
+
+    def _set_ring_progress(self, value: float) -> None:
+        self._ring_progress = max(0.0, min(1.0, value))
+        self.update()
+
+    def _expand_back(self) -> None:
+        if self._state != "success":
+            return
+        self._ring_timer.stop()
+        self._stop_effect_anims()
+        self.setText(escape_mnemonic(self._base_text))
+        set_property(self, "state", "")
+        self._state = "expanding"
+        self._expand_to_idle()
+
+    def _expand_to_idle(self) -> None:
+        self._stop_width_animation()
+        full = self._full_width if self._full_width is not None else float(self._base_width())
+        start = float(self.width())
+        if not animations_enabled() or start >= full - 1.0:
+            self._set_width_value(full)
+            self._finish_idle()
+            return
+        animation = QVariantAnimation(self)
+        animation.setStartValue(start)
+        animation.setEndValue(full)
+        animation.setDuration(380)
+        animation.setEasingCurve(QEasingCurve(QEasingCurve.Type.OutCubic))
+
+        def step(value: float) -> None:
+            self._set_width_value(value)
+            span = max(1.0, full - start)
+            settled = max(0.0, min(1.0, (value - start) / span))
+            self._label_alpha = max(0.0, min(1.0, (settled - 0.35) / 0.45))
+            self.update()
+
+        animation.valueChanged.connect(lambda value: step(float(value)))
+        animation.finished.connect(self._finish_idle)
+        self._width_anim = animation
+        animation.start()
+
+    def _finish_idle(self) -> None:
+        self._state = "idle"
+        self._full_width = None
+        self._label_alpha = 1.0
+        self._check_progress = 0.0
+        self._ring_progress = 1.0
+        self._pop = 0.0
+        self.setMinimumWidth(0)
+        self.setMaximumWidth(16777215)
+        self.updateGeometry()
+        self.update()
+
+    def _spin_step(self) -> None:
+        if self._state != "busy":
+            self._spin_timer.stop()
+            return
+        self._spin_angle = (self._spin_angle + 9.0) % 360.0
+        self.update()
+
+    # -- events ------------------------------------------------------------
+    def enterEvent(self, event: QEnterEvent) -> None:
+        self._hovered = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event: QEvent) -> None:
+        self._hovered = False
+        self._pressed = False
+        self.update()
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event) -> None:  # type: ignore[no-untyped-def]
+        self._pressed = True
+        self.update()
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:  # type: ignore[no-untyped-def]
+        self._pressed = False
+        self.update()
+        super().mouseReleaseEvent(event)
+
+    # -- painting ----------------------------------------------------------
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        width = float(self.width())
+        height = float(self.height())
+        inset = self._INSET
+        rect = QRectF(inset, inset, max(1.0, width - 2 * inset), max(1.0, height - 2 * inset))
+        radius = rect.height() / 2.0
+        state = self._state
+        enabled = self.isEnabled()
+
+        if state == "success":
+            background = QColor(theme.GREEN)
+            border = QColor(theme.GREEN)
+            foreground = QColor(theme.ON_ACCENT)
+        elif state in ("busy", "success-pending"):
+            background = QColor(theme.ACCENT)
+            border = QColor(theme.ACCENT_HOVER)
+            foreground = QColor(theme.ON_ACCENT)
+        elif not enabled:
+            background = QColor(theme.DISABLED_BTN_BG)
+            border = QColor(theme.DISABLED_BTN_BG)
+            foreground = QColor("#8A8894")
+        elif self._pressed:
+            background = QColor(theme.ACCENT_PRESSED)
+            border = QColor(theme.ACCENT_PRESSED)
+            foreground = QColor(theme.ON_ACCENT)
+        elif self._hovered:
+            background = QColor(theme.ACCENT_HOVER)
+            border = QColor(theme.ACCENT_HOVER)
+            foreground = QColor(theme.ON_ACCENT)
+        else:
+            background = QColor(theme.ACCENT)
+            border = QColor(theme.ACCENT_HOVER)
+            foreground = QColor(theme.ON_ACCENT)
+
+        # Gentle spring pop while the success check appears.
+        scale = 1.0
+        if state == "success" and animations_enabled():
+            scale = 1.0 + 0.07 * self._pop
+
+        painter.save()
+        if scale != 1.0:
+            center = rect.center()
+            painter.translate(center)
+            painter.scale(scale, scale)
+            painter.translate(-center)
+
+        # Soft halo on hover keeps the pill feeling raised.
+        if state == "idle" and enabled and self._hovered:
+            halo = QColor(theme.ACCENT)
+            halo.setAlphaF(0.16)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(halo)
+            painter.drawRoundedRect(rect.adjusted(-2.0, -2.0, 2.0, 2.0), radius + 2.0, radius + 2.0)
+
+        painter.setPen(QPen(border, 1.0))
+        painter.setBrush(QBrush(background))
+        painter.drawRoundedRect(rect, radius, radius)
+
+        # Inner pulse ring on success.
+        if state == "success" and self._ring_progress < 1.0:
+            ring = QColor(theme.GREEN)
+            ring.setAlphaF(0.65 * (1.0 - self._ring_progress))
+            spread = 2.5 * self._ring_progress
+            ring_rect = rect.adjusted(spread, spread, -spread, -spread)
+            painter.setPen(QPen(ring, 2.0))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(ring_rect, max(1.0, radius - spread), max(1.0, radius - spread))
+
+        if state == "busy" or state == "success-pending":
+            self._paint_spinner(painter, rect.center())
+        elif state == "success":
+            self._paint_check(painter, rect.center())
+        elif self._label_alpha > 0.02:
+            painter.setOpacity(self._label_alpha)
+            font = QFont(self.font())
+            font.setPixelSize(13)
+            font.setWeight(QFont.Weight.Bold)
+            painter.setFont(font)
+            painter.setPen(foreground)
+            text = self.text().replace("&&", "&")
+            metrics = painter.fontMetrics()
+            text = metrics.elidedText(text, Qt.TextElideMode.ElideRight, int(width - 24))
+            shift = 1.0 if (self._pressed and state == "idle") else 0.0
+            painter.drawText(rect.translated(0.0, shift), Qt.AlignmentFlag.AlignCenter, text)
+
+        if self.hasFocus():
+            painter.setOpacity(1.0)
+            focus_color = QColor(theme.ON_ACCENT)
+            focus_color.setAlphaF(0.85)
+            painter.setPen(QPen(focus_color, 1.6))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(rect.adjusted(2.4, 2.4, -2.4, -2.4), max(2.0, radius - 2.4), max(2.0, radius - 2.4))
+        painter.restore()
+        painter.end()
+
+    def _paint_spinner(self, painter: QPainter, center: QPointF) -> None:
+        radius = 8.5
+        circle = QRectF(center.x() - radius, center.y() - radius, radius * 2, radius * 2)
+        track = QColor(theme.ON_ACCENT)
+        track.setAlphaF(0.28)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(track, 2.6))
+        painter.drawEllipse(circle)
+        arc = QPen(QColor(theme.ON_ACCENT), 2.6)
+        arc.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(arc)
+        angle = self._spin_angle if animations_enabled() else 35.0
+        start = int((90.0 - angle) * 16.0)
+        painter.drawArc(circle, start, int(-110.0 * 16.0))
+
+    def _paint_check(self, painter: QPainter, center: QPointF) -> None:
+        progress = self._check_progress if animations_enabled() else 1.0
+        progress = max(0.0, min(1.0, progress))
+        a = QPointF(center.x() - 7.5, center.y() + 0.2)
+        b = QPointF(center.x() - 2.4, center.y() + 5.4)
+        c = QPointF(center.x() + 8.2, center.y() - 5.8)
+        first = math.hypot(b.x() - a.x(), b.y() - a.y())
+        second = math.hypot(c.x() - b.x(), c.y() - b.y())
+        total = first + second
+        drawn = total * progress
+        pen = QPen(QColor(theme.ON_ACCENT), 2.8)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        if drawn <= 0.0:
+            return
+        if drawn <= first:
+            fraction = drawn / first
+            end = QPointF(a.x() + (b.x() - a.x()) * fraction, a.y() + (b.y() - a.y()) * fraction)
+            painter.drawLine(a, end)
+            return
+        painter.drawLine(a, b)
+        fraction = (drawn - first) / second
+        end = QPointF(b.x() + (c.x() - b.x()) * fraction, b.y() + (c.y() - b.y()) * fraction)
+        painter.drawLine(b, end)
+
+
+class SlidingGrid(QFrame):
+    """Grid of checkable buttons with one accent pill sliding behind them.
+
+    The buttons themselves are drawn transparent by QSS (``picker``), so the
+    highlight can glide from the previous selection to the new one with a
+    spring-like ease instead of jumping between two checked rectangles.
+    """
+
+    def __init__(
+        self,
+        group: QButtonGroup,
+        *,
+        columns: int = 5,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._group = group
+        self._pill_rect = QRectF()
+        self._pill_anim: QVariantAnimation | None = None
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self._grid = QGridLayout(self)
+        self._grid.setContentsMargins(0, 0, 0, 0)
+        self._grid.setHorizontalSpacing(8)
+        self._grid.setVerticalSpacing(8)
+        for column in range(columns):
+            self._grid.setColumnStretch(column, 1)
+        group.buttonToggled.connect(self._on_toggled)
+
+    def add_button(self, button: QAbstractButton, row: int, column: int) -> None:
+        button.setProperty("picker", True)
+        self._grid.addWidget(button, row, column)
+
+    def pill_rect(self) -> QRectF:
+        return QRectF(self._pill_rect)
+
+    def _target_rect(self) -> QRectF:
+        button = self._group.checkedButton()
+        if button is None or button.width() <= 0 or not button.isVisible():
+            return QRectF()
+        top_left = button.mapTo(self, button.rect().topLeft())
+        return QRectF(
+            float(top_left.x()),
+            float(top_left.y()),
+            float(button.width()),
+            float(button.height()),
+        )
+
+    def _on_toggled(self, _button: object, checked: bool) -> None:
+        if checked:
+            self.sync(animate=True)
+
+    def sync(self, *, animate: bool) -> None:
+        """Move the pill to the checked button (or hide it when none is)."""
+        target = self._target_rect()
+        if self._pill_anim is not None:
+            self._pill_anim.stop()
+            self._pill_anim = None
+        if not animate or not animations_enabled() or self._pill_rect.isNull() or target.isNull():
+            self._pill_rect = QRectF(target)
+            self.update()
+            return
+        animation = QVariantAnimation(self)
+        animation.setStartValue(QRectF(self._pill_rect))
+        animation.setEndValue(QRectF(target))
+        animation.setDuration(260)
+        easing = QEasingCurve(QEasingCurve.Type.OutBack)
+        easing.setOvershoot(1.08)
+        animation.setEasingCurve(easing)
+        animation.valueChanged.connect(self._on_pill_step)
+        animation.start()
+        self._pill_anim = animation
+
+    def _on_pill_step(self, value: object) -> None:
+        if isinstance(value, QRectF):
+            self._pill_rect = value
+            self.update()
+
+    def resizeEvent(self, event) -> None:  # type: ignore[no-untyped-def]
+        super().resizeEvent(event)
+        self.sync(animate=False)
+
+    def showEvent(self, event) -> None:  # type: ignore[no-untyped-def]
+        super().showEvent(event)
+        self.sync(animate=False)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        super().paintEvent(event)
+        if self._pill_rect.isNull() or self._pill_rect.width() <= 1.0:
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pill = self._pill_rect.adjusted(0.5, 0.5, -0.5, -0.5)
+        gradient = QLinearGradient(pill.topLeft(), pill.bottomLeft())
+        top = QColor(theme.ACCENT)
+        top.setAlphaF(0.26)
+        bottom = QColor(theme.ACCENT)
+        bottom.setAlphaF(0.12)
+        gradient.setColorAt(0.0, top)
+        gradient.setColorAt(1.0, bottom)
+        border = QColor(theme.ACCENT)
+        border.setAlphaF(0.50)
+        painter.setPen(QPen(border, 1.0))
+        painter.setBrush(QBrush(gradient))
+        painter.drawRoundedRect(pill, 11.0, 11.0)
+        painter.end()
 
 
 class ToggleSwitch(QAbstractButton):
@@ -252,6 +798,17 @@ class StatusPill(QFrame):
 
     def _apply_dot(self, color: str) -> None:
         self.dot.setStyleSheet(f"background: {color}; border-radius: 5px;")
+
+    def set_rail(self, rail: bool) -> None:
+        """Hide the caption and centre the dot when the sidebar folds to a rail."""
+        if getattr(self, "_rail", False) == rail:
+            return
+        self._rail = rail
+        self.text.setVisible(not rail)
+        layout = self.layout()
+        if layout is not None:
+            side = 13 if rail else 11
+            layout.setContentsMargins(side, 9, 12 if not rail else 13, 9)
 
     def set_state(self, state: str, text: str) -> None:
         """*state* is ``online``, ``offline`` or ``pending``."""

@@ -8,16 +8,14 @@ from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
-from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QSize, Qt, QTimer
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QButtonGroup,
     QFrame,
     QGraphicsOpacityEffect,
     QHBoxLayout,
     QMainWindow,
     QProgressBar,
-    QPushButton,
     QScrollArea,
     QStackedWidget,
     QVBoxLayout,
@@ -32,9 +30,10 @@ from .page_lighting import LightingPage
 from .page_macros import MacrosPage
 from .page_overview import OverviewPage
 from .page_presets import PresetsPage
-from .painters import animations_enabled, glyph_icon
+from .painters import animations_enabled
 from .service import DeviceService, DeviceState
-from .widgets import InfoBanner, StatusPill, make_button, make_label
+from .sidebar import Sidebar
+from .widgets import InfoBanner, make_label
 
 #: Sidebar entries in page order: (title, tooltip).
 _NAV_ITEMS: tuple[tuple[str, str], ...] = (
@@ -245,64 +244,15 @@ class MainWindow(QMainWindow):
 
     # -- construction ------------------------------------------------------
     def _build_sidebar(self) -> QFrame:
-        sidebar = QFrame()
-        sidebar.setObjectName("Sidebar")
-        sidebar.setFixedWidth(236)
-        layout = QVBoxLayout(sidebar)
-        layout.setContentsMargins(16, 22, 16, 16)
-        layout.setSpacing(5)
-
-        brand_row = QHBoxLayout()
-        brand_row.setContentsMargins(2, 0, 2, 0)
-        brand_row.setSpacing(8)
-        brand_row.addWidget(make_label("x39ctl", "brand"))
-        brand_row.addStretch(1)
-        version_chip = make_label(f"v{__version__}", "chip")
-        brand_row.addWidget(version_chip)
-        layout.addLayout(brand_row)
-
-        subtitle = make_label("X-39 PRO CONTROL", "brand-sub")
-        subtitle.setContentsMargins(3, 0, 0, 0)
-        layout.addWidget(subtitle)
-        layout.addSpacing(16)
-
-        self._nav_group = QButtonGroup(self)
-        self._nav_group.setExclusive(True)
-        self._nav_buttons: list[QPushButton] = []
-        for index, (title, tooltip) in enumerate(_NAV_ITEMS):
-            caption = _NAV_SECTIONS.get(index)
-            if caption is not None:
-                section = make_label(caption, "brand-sub")
-                section.setContentsMargins(6, 10 if index else 0, 0, 4)
-                layout.addWidget(section)
-            button = make_button(title, tooltip=f"{tooltip} (Ctrl+{index + 1})")
-            button.setProperty("nav", True)
-            button.setCheckable(True)
-            button.setIcon(glyph_icon(_NAV_ICONS[index]))
-            button.setIconSize(QSize(18, 18))
+        sidebar = Sidebar(_NAV_ITEMS, _NAV_ICONS, _NAV_SECTIONS, version=__version__)
+        self.sidebar = sidebar
+        self._nav_group = sidebar._nav_group
+        self._nav_buttons = list(sidebar._nav_buttons)
+        for index, button in enumerate(self._nav_buttons):
             button.clicked.connect(lambda _checked=False, value=index: self.navigate(value))
-            self._nav_group.addButton(button, index)
-            self._nav_buttons.append(button)
-            layout.addWidget(button)
-
-        layout.addStretch(1)
-
-        self.status_pill = StatusPill()
-        layout.addWidget(self.status_pill)
-        layout.addSpacing(4)
-
-        self.refresh_button = make_button(
-            "Refresh", tooltip="Read the mouse again (Ctrl+R or F5)"
-        )
-        self.refresh_button.setIcon(glyph_icon("refresh"))
-        self.refresh_button.setIconSize(QSize(16, 16))
+        self.status_pill = sidebar.status_pill
+        self.refresh_button = sidebar.refresh_button
         self.refresh_button.clicked.connect(self.refresh)
-        layout.addWidget(self.refresh_button)
-
-        footer = make_label("Unofficial · MIT licence", "dim")
-        footer.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        layout.addSpacing(4)
-        layout.addWidget(footer)
         return sidebar
 
     # -- navigation --------------------------------------------------------
@@ -328,6 +278,7 @@ class MainWindow(QMainWindow):
             button.setChecked(True)
         if changed:
             self._animate_page_in()
+            self.sidebar.set_active(index)
         if index == _PRESETS_INDEX:
             self.presets_page.reload()
 

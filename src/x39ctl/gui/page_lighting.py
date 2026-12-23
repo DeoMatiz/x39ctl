@@ -10,7 +10,6 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QButtonGroup,
     QColorDialog,
-    QGridLayout,
     QHBoxLayout,
     QLineEdit,
     QPushButton,
@@ -38,6 +37,7 @@ from .widgets import (
     LevelSlider,
     PageHeader,
     ProfileChip,
+    SlidingGrid,
     SwatchRow,
     escape_mnemonic,
     make_action,
@@ -111,12 +111,9 @@ class LightingPage(QWidget):
         effect_layout.addLayout(chips)
         effect_layout.addWidget(Divider())
 
-        grid = QGridLayout()
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(8)
-        grid.setVerticalSpacing(8)
         self._effect_group = QButtonGroup(self)
         self._effect_group.setExclusive(True)
+        self._effect_grid = SlidingGrid(self._effect_group, columns=5)
         self._effect_buttons: dict[int | str, QPushButton] = {}
         for index, key in enumerate(EFFECT_ORDER):
             button = QPushButton(escape_mnemonic(mode_name(key)))
@@ -128,10 +125,8 @@ class LightingPage(QWidget):
             button.clicked.connect(lambda _checked=False, value=key: self._set_mode(value))
             self._effect_group.addButton(button)
             self._effect_buttons[key] = button
-            grid.addWidget(button, index // 5, index % 5)
-        for column in range(5):
-            grid.setColumnStretch(column, 1)
-        effect_layout.addLayout(grid)
+            self._effect_grid.add_button(button, index // 5, index % 5)
+        effect_layout.addWidget(self._effect_grid)
 
         description_row = QHBoxLayout()
         description_row.setContentsMargins(0, 2, 0, 0)

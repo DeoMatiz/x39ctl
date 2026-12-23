@@ -780,6 +780,38 @@ QPushButton[effect="true"]:hover {
     color: ${TEXT};
 }
 
+QPushButton[effect="true"][picker="true"] {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 11px;
+    padding: 10px 4px;
+    color: ${MUTED};
+}
+
+QPushButton[effect="true"][picker="true"]:hover {
+    background: rgba(255, 255, 255, 10);
+    border-color: transparent;
+    color: ${TEXT};
+}
+
+QPushButton[effect="true"][picker="true"]:checked {
+    background: transparent;
+    border: 1px solid transparent;
+    color: ${TEXT};
+    font-weight: 700;
+}
+
+QPushButton[effect="true"][picker="true"]:disabled {
+    background: transparent;
+    border-color: transparent;
+    color: #5E5C66;
+}
+
+QPushButton[effect="true"][picker="true"]:focus,
+QPushButton[effect="true"][picker="true"]:checked:focus {
+    border: 2px solid ${ACCENT};
+}
+
 QPushButton[effect="true"]:focus {
     border: 2px solid ${ACCENT};
 }
