@@ -8,6 +8,7 @@ the page allocates or reuses a cell automatically.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, Signal
@@ -39,6 +40,7 @@ from ..macro import (
 )
 from ..macro_blocks import classify_event
 from ..protocol import PROFILE_COUNT
+from . import theme
 from .macro_widgets import BlockDialog, MacroBlockList, block_badge_icon
 from .service import DeviceService, DeviceState, read_state
 from .widgets import (
@@ -159,6 +161,15 @@ def _binding_summary(binding: ButtonBinding, block: MacroBlock | None) -> str:
     return f"Macro \u00b7 {_events_label(len(block.events))}{loops}"
 
 
+@dataclass(frozen=True, slots=True)
+class _Draft:
+    """Unsaved edits kept in memory while the user looks at another button."""
+
+    events: tuple[MacroEvent, ...]
+    loops: int
+    loops_touched: bool
+
+
 class MacrosPage(QWidget):
     """Button-first macro editor: pick a button, build blocks, save and assign."""
 
@@ -176,6 +187,8 @@ class MacrosPage(QWidget):
         self._loops_touched = False
         self._raw_error = ""
         self._loaded_key: tuple[str, int, tuple[MacroEvent, ...]] | None = None
+        self._drafts: dict[tuple[int, str], _Draft] = {}
+        self._loaded_profile = 0
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(28, 24, 28, 24)
@@ -460,21 +473,42 @@ class MacrosPage(QWidget):
         if token != self._selected_button:
             self._activate_button(token)
 
+    def _stash_draft(self, *, profile: int | None = None) -> None:
+        """Remember unsaved edits for the current button before switching away.
+
+        Invalid raw text is deliberately not kept: it cannot be restored safely
+        and is discarded on switching, like before drafts existed.
+        """
+        has_events = self.block_list.count() > 0
+        if not self._connected or self._raw_error or not (self._dirty or (self._loops_touched and has_events)):
+            return
+        key = (self._loaded_profile if profile is None else profile, self._selected_button)
+        self._drafts[key] = _Draft(
+            events=tuple(self.block_list.events()),
+            loops=int(self.loops_spin.value()),
+            loops_touched=self._loops_touched,
+        )
+
     def _activate_button(self, token: str) -> None:
+        self._stash_draft()
         self._selected_button = token
         self._raw_error = ""
         self._dirty = False
         self._loops_touched = False
         self._load_selected(force=True)
+        self._refresh_button_table()
 
     def _on_profile_changed(self, _index: int = -1) -> None:
         if self._loading:
             return
+        self._stash_draft(profile=self._loaded_profile)
+        self._loaded_profile = int(self.profile_combo.currentData())
         self._raw_error = ""
         self._dirty = False
         self._loops_touched = False
         self._refresh_button_table()
         self._load_selected(force=True)
+        self._refresh_button_table()
 
     def _current_binding(self) -> ButtonBinding | None:
         if self._state is None:
@@ -523,6 +557,7 @@ class MacrosPage(QWidget):
             self._loops_touched = False
             self._raw_error = ""
             self._loaded_key = None
+            self._drafts.clear()
             self._show_empty()
 
     def set_busy(self, busy: bool) -> None:
@@ -569,7 +604,19 @@ class MacrosPage(QWidget):
             action_item.setText(action)
             font = action_item.font()
             macro = binding.macro
-            if macro is not None:
+            draft = self._drafts.get((profile, token))
+            if draft is not None:
+                summary = f"Unsaved \u00b7 {_events_label(len(draft.events))}"
+                if draft.loops != 1:
+                    summary += f" \u00b7 repeat \u00d7{draft.loops}"
+                action_item.setText(summary)
+                action_item.setForeground(QColor(theme.YELLOW))
+                font.setBold(True)
+                action_item.setToolTip(
+                    "Unsaved edits for this button. Not written to the mouse "
+                    "until you press Save & assign."
+                )
+            elif macro is not None:
                 action_item.setForeground(QColor(_MACRO_ACTION_COLOR))
                 font.setBold(True)
                 action_item.setToolTip(
@@ -617,8 +664,25 @@ class MacrosPage(QWidget):
         block = self._current_block(binding)
         events = list(block.events) if block is not None and not block.is_unprogrammed else []
         profile = int(self.profile_combo.currentData())
+        self._loaded_profile = profile
         key = (self._selected_button, profile, tuple(events))
         if not force and (self._dirty or key == self._loaded_key):
+            self._update_header()
+            self._update_binding_status()
+            self._update_enabled()
+            return
+        draft = self._drafts.get((profile, self._selected_button))
+        if draft is not None:
+            self._loaded_key = key
+            self._raw_error = ""
+            self._loops_touched = draft.loops_touched
+            was_loading = self._loading
+            self._loading = True
+            try:
+                self.loops_spin.setValue(max(1, min(255, draft.loops)))
+            finally:
+                self._loading = was_loading
+            self._set_events(list(draft.events), dirty=True)
             self._update_header()
             self._update_binding_status()
             self._update_enabled()
@@ -891,11 +955,13 @@ class MacrosPage(QWidget):
             self._dirty = False
             self._loops_touched = False
             self._loaded_key = None
+            self._drafts.pop((profile, f"{ref.group}:{ref.number}"), None)
             text = (
                 f"Profile {profile + 1} \u00b7 {ref.name}: macro saved and assigned "
                 f"({_events_label(len(events))}, repeat \u00d7{loops})."
             )
             self._on_macro_written(result, text, flash=True)
+            self._refresh_button_table()
 
         self.service.run(work, done, label=f"Saving macro for {ref.name}...")
 
@@ -964,10 +1030,12 @@ class MacrosPage(QWidget):
             self._dirty = False
             self._loops_touched = False
             self._loaded_key = None
+            self._drafts.pop((profile, f"{ref.group}:{ref.number}"), None)
             self._on_result(
                 result,
                 f"Profile {profile + 1} \u00b7 {ref.name} was restored to its factory function.",
             )
+            self._refresh_button_table()
 
         self.service.run(work, done, label=f"Restoring {ref.name}...")
 

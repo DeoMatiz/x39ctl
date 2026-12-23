@@ -19,6 +19,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QApplication
 
 from conftest import FakeTransport
@@ -26,6 +27,7 @@ from x39ctl.backup import BackupStore
 from x39ctl.cli import build_parser, main
 from x39ctl.device import Mouse
 from x39ctl.errors import DeviceNotFoundError
+from x39ctl.gui import theme
 from x39ctl.gui.dpi_widgets import DpiSpinBox
 from x39ctl.gui.main_window import MainWindow
 from x39ctl.gui.service import DeviceService, read_live_state, read_state
@@ -1231,6 +1233,154 @@ def test_macros_page_empty_macro_binding_and_no_device_states(
     assert offline.button_table.item(0, 0).text() == "Main 1"
     assert offline.button_table.item(0, 0).toolTip() == "Main 1 \u00b7 left click"
     offline.deleteLater()
+
+
+def test_macro_unsaved_edits_survive_switching_buttons(make_window, qapp: QApplication) -> None:
+    window, service, transport = make_window()
+    assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
+    page = window.macros_page
+    main4_entry = PROFILE_ADDRESSES[0] + BUTTON_TABLE_OFFSET + 4 * 3
+
+    page.select_button("main:4")
+    page.editor.setPlainText("129:1:0\n6:10:0\n1:1:0")
+    assert page.editor_state.text() == "New \u00b7 3 events"
+    assert page.editor_state.property("kind") == "accent"
+
+    # Switching away keeps the draft visible in the table and does not write to the mouse.
+    page.select_button("side:5")
+    assert page.editor_state.text() == "No macro yet"
+    assert page.editor_state.property("kind") == "neutral"
+    draft_item = page.button_table.item(3, 1)
+    assert draft_item.text() == "Unsaved \u00b7 3 events"
+    assert draft_item.data(Qt.ItemDataRole.ForegroundRole) == QColor(theme.YELLOW)
+    assert draft_item.font().bold() is True
+    assert "Not written to the mouse" in draft_item.toolTip()
+    assert bytes(transport.memory[main4_entry : main4_entry + 4]) == DEFAULT_BUTTON_ENTRIES[3]
+    assert service.last_state.macros.maps[0].binding_at(4).kind == "function"
+
+    # Returning restores the blocks and the warning state.
+    page.select_button("main:4")
+    assert page.block_list.events() == [
+        MacroEvent(129, 1, 0),
+        MacroEvent(6, 10, 0),
+        MacroEvent(1, 1, 0),
+    ]
+    assert page.editor.toPlainText() == "129:1:0\n6:10:0\n1:1:0"
+    # Unbound button: still a new macro, but the table shows the pending draft.
+    assert page.editor_state.text() == "New \u00b7 3 events"
+    assert page.editor_state.property("kind") == "accent"
+    assert page.save_button.isEnabled() is True
+    assert page._dirty is True
+
+    # Saving writes the macro once and drops the draft.
+    page.save_button.click()
+    assert wait_until(
+        qapp,
+        lambda: (
+            not window._busy
+            and service.last_state is not None
+            and service.last_state.macros.maps[0].binding_at(4).slot == 1
+        ),
+    )
+    assert (0, "main:4") not in page._drafts
+    assert page.editor_state.text() == "3 events"
+    assert page.editor_state.property("kind") == "success"
+    assert page.button_table.item(3, 1).text() == "Macro \u00b7 3 events"
+    assert page.button_table.item(3, 1).data(Qt.ItemDataRole.ForegroundRole) == QColor("#9CC0FF")
+    assert bytes(transport.memory[main4_entry : main4_entry + 4]) == bytes((0x91, 0, 1, 0))
+
+
+def test_macro_drafts_are_kept_per_profile(make_window, qapp: QApplication) -> None:
+    window, service, _transport = make_window()
+    assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
+    page = window.macros_page
+    page.select_button("main:4")
+    page.editor.setPlainText("129:1:0\n1:1:0")
+    assert page.editor_state.text() == "New \u00b7 2 events"
+
+    # Another profile starts from the device state of that profile, without a draft.
+    page.profile_combo.setCurrentIndex(1)
+    assert page.editor_state.text() == "No macro yet"
+    assert page.button_table.item(3, 1).text() == "Fire key"
+    assert page.block_list.count() == 0
+
+    # Each profile keeps its own draft.
+    page.editor.setPlainText("129:2:0\n1:2:0")
+    page.profile_combo.setCurrentIndex(0)
+    assert page.block_list.events() == [MacroEvent(129, 1, 0), MacroEvent(1, 1, 0)]
+    assert page.editor_state.text() == "New \u00b7 2 events"
+    assert page.editor_state.property("kind") == "accent"
+    assert page.button_table.item(3, 1).text() == "Unsaved \u00b7 2 events"
+    page.profile_combo.setCurrentIndex(1)
+    assert page.block_list.events() == [MacroEvent(129, 2, 0), MacroEvent(1, 2, 0)]
+    assert page.editor_state.text() == "New \u00b7 2 events"
+    assert page.button_table.item(3, 1).text() == "Unsaved \u00b7 2 events"
+    assert set(page._drafts) == {(0, "main:4"), (1, "main:4")}
+    assert service.last_state.macros.maps[0].binding_at(4).kind == "function"
+    assert service.last_state.macros.maps[1].binding_at(4).kind == "function"
+
+
+def test_macro_repeat_only_draft_survives_switching(make_window, qapp: QApplication) -> None:
+    window, service, _transport = make_window()
+    assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
+    page = window.macros_page
+    page.select_button("main:4")
+    page.editor.setPlainText("129:1:0\n1:1:0")
+    page.save_button.click()
+    assert wait_until(
+        qapp,
+        lambda: (
+            not window._busy
+            and service.last_state is not None
+            and service.last_state.macros.maps[0].binding_at(4).slot == 1
+        ),
+    )
+
+    page.loops_spin.setValue(4)
+    assert page._dirty is False
+    assert page._loops_touched is True
+    assert page.editor_state.text() == "Unsaved \u00b7 2 events"
+    page.select_button("side:1")
+    assert page.button_table.item(3, 1).text() == "Unsaved \u00b7 2 events \u00b7 repeat \u00d74"
+
+    page.select_button("main:4")
+    assert page.loops_spin.value() == 4
+    assert page._loops_touched is True
+    assert page.editor_state.text() == "Unsaved \u00b7 2 events"
+    assert page.editor_state.property("kind") == "warning"
+    assert page.save_button.isEnabled() is True
+    assert page.block_list.events() == [MacroEvent(129, 1, 0), MacroEvent(1, 1, 0)]
+
+    # A repeat value without any blocks or macro is not worth a draft.
+    page.select_button("side:2")
+    page.loops_spin.setValue(3)
+    page.select_button("side:3")
+    assert (0, "side:2") not in page._drafts
+
+
+def test_macro_invalid_raw_text_is_discarded_and_disconnect_clears_drafts(
+    make_window, qapp: QApplication
+) -> None:
+    window, service, _transport = make_window()
+    assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
+    page = window.macros_page
+    page.select_button("main:4")
+    page.editor.setPlainText("129:1:0\nnot-an-event")
+    assert page.editor_state.text() == "Invalid raw text"
+    page.select_button("side:1")
+    assert (0, "main:4") not in page._drafts
+    assert page.button_table.item(3, 1).text() == "Fire key"
+    page.select_button("main:4")
+    assert page.block_list.count() == 0
+    assert page.editor_state.text() == "No macro yet"
+    assert page.raw_error_label.isHidden() is True
+
+    page.editor.setPlainText("129:1:0\n1:1:0")
+    page.select_button("side:1")
+    assert (0, "main:4") in page._drafts
+    window._set_connected(False)
+    assert page._drafts == {}
+    assert page.button_table.item(3, 1).text() == "\u2014"
 
 
 def test_block_dialog_builds_each_block_kind(qapp: QApplication) -> None:

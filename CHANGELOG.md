@@ -34,6 +34,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Macros page keeps unsaved edits as in-memory drafts per profile and button: switching to
+  another button or profile and back restores the blocks and repeat count, and the button
+  table marks pending drafts in amber (`Unsaved · N events`). Drafts are never written to the
+  mouse until **Save & assign**; invalid raw text is still discarded on switching and drafts
+  are cleared on disconnect.
 - GUI restyle around the existing dark palette and single `#5B8CFF` accent: hero card with
   profile dots and 2×2 stat tiles on Overview, grouped sidebar navigation (`DEVICE`/`TOOLS`)
   with glyph icons, segmented effect picker, thicker gradient sliders and rounded cards.
