@@ -2,11 +2,24 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEasingCurve, QRectF, QSize, Qt, QTimer, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QPainter, QPaintEvent
+from typing import ClassVar
+
+from PySide6.QtCore import (
+    QEasingCurve,
+    QPointF,
+    QPropertyAnimation,
+    QRectF,
+    QSize,
+    Qt,
+    QTimer,
+    QVariantAnimation,
+    Signal,
+)
+from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import (
     QAbstractButton,
     QFrame,
+    QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -276,6 +289,58 @@ class StatusTag(QLabel):
             set_property(self, "kind", kind)
 
 
+class BannerIcon(QWidget):
+    """Painted status badge for :class:`InfoBanner` (check, exclamation or info mark)."""
+
+    _COLORS: ClassVar[dict[str, str]] = {
+        "error": theme.RED,
+        "warning": theme.YELLOW,
+        "success": theme.GREEN,
+        "info": theme.ACCENT,
+    }
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFixedSize(22, 22)
+        self._kind = "info"
+
+    @property
+    def kind(self) -> str:
+        return self._kind
+
+    def set_kind(self, kind: str) -> None:
+        self._kind = kind if kind in self._COLORS else "info"
+        self.update()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        color = QColor(self._COLORS.get(self._kind, theme.ACCENT))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(color)
+        painter.drawEllipse(QRectF(0.5, 0.5, 21.0, 21.0))
+
+        ink = QColor("#08101F")
+        pen = QPen(ink, 2.2)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(ink)
+        if self._kind == "success":
+            painter.drawLine(QPointF(6.2, 11.3), QPointF(9.6, 14.7))
+            painter.drawLine(QPointF(9.6, 14.7), QPointF(15.8, 7.8))
+        elif self._kind in ("warning", "error"):
+            painter.drawLine(QPointF(11.0, 5.8), QPointF(11.0, 12.4))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.drawEllipse(QRectF(9.7, 14.4, 2.6, 2.6))
+        else:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.drawEllipse(QRectF(9.7, 5.2, 2.6, 2.6))
+            painter.setPen(pen)
+            painter.drawLine(QPointF(11.0, 9.9), QPointF(11.0, 16.2))
+        painter.end()
+
+
 class InfoBanner(QFrame):
     """Dismissible message strip above the pages."""
 
@@ -289,9 +354,7 @@ class InfoBanner(QFrame):
         layout.setContentsMargins(14, 10, 8, 10)
         layout.setSpacing(12)
 
-        self.icon = QLabel("i")
-        self.icon.setFixedSize(22, 22)
-        self.icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.icon = BannerIcon()
         self.message = make_label("", "muted", wrap=True)
         self.message.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.close_button = make_button("Dismiss", variant="ghost")
@@ -301,28 +364,51 @@ class InfoBanner(QFrame):
         layout.addWidget(self.message, 1)
         layout.addWidget(self.close_button, 0, Qt.AlignmentFlag.AlignTop)
         self._kind = "info"
+        self._fade: QPropertyAnimation | None = None
+        self._effect: QGraphicsOpacityEffect | None = None
 
     @property
     def kind(self) -> str:
         return self._kind
 
     def show_message(self, kind: str, text: str) -> None:
-        glyph, color = {
-            "error": ("!", theme.RED),
-            "warning": ("!", theme.YELLOW),
-            "success": ("OK", theme.GREEN),
-            "info": ("i", theme.ACCENT),
-        }.get(kind, ("i", theme.ACCENT))
         self._kind = kind
-        self.icon.setText(glyph)
-        self.icon.setStyleSheet(
-            f"background: {color}; color: #08101F; border-radius: 11px; font-weight: 900; font-size: 11px;"
-        )
+        self.icon.set_kind(kind)
         self.message.setText(text)
         set_property(self, "kind", kind)
         self.show()
+        self._animate_in()
+
+    def _animate_in(self) -> None:
+        if not animations_enabled():
+            return
+        if self._fade is not None:
+            self._fade.stop()
+        effect = QGraphicsOpacityEffect(self)
+        self._effect = effect
+        self.setGraphicsEffect(effect)
+        animation = QPropertyAnimation(effect, b"opacity", self)
+        animation.setDuration(160)
+        animation.setStartValue(0.0)
+        animation.setEndValue(1.0)
+        animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        animation.finished.connect(self._finish_fade)
+        self._fade = animation
+        animation.start()
+
+    def _finish_fade(self) -> None:
+        if self._effect is not None:
+            self.setGraphicsEffect(None)  # type: ignore[arg-type]
+            self._effect = None
+        self._fade = None
 
     def dismiss(self) -> None:
+        if self._fade is not None:
+            self._fade.stop()
+            self._fade = None
+        if self._effect is not None:
+            self.setGraphicsEffect(None)  # type: ignore[arg-type]
+            self._effect = None
         self.hide()
         self.closed.emit()
 

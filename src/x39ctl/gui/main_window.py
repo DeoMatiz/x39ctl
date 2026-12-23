@@ -5,13 +5,15 @@ from __future__ import annotations
 import math
 import sys
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QTimer
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QSize, Qt, QTimer
+from PySide6.QtGui import QCloseEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFrame,
+    QGraphicsOpacityEffect,
     QHBoxLayout,
     QMainWindow,
     QProgressBar,
@@ -30,7 +32,7 @@ from .page_lighting import LightingPage
 from .page_macros import MacrosPage
 from .page_overview import OverviewPage
 from .page_presets import PresetsPage
-from .painters import glyph_icon
+from .painters import animations_enabled, glyph_icon
 from .service import DeviceService, DeviceState
 from .widgets import InfoBanner, StatusPill, make_button, make_label
 
@@ -116,6 +118,9 @@ class MainWindow(QMainWindow):
         self._dry_run = dry_run
         self._poll_interval_ms = poll_interval_ms
         self._idle_probe: Callable[[], float] = idle_probe or _system_idle_seconds
+        self._page_fade: QPropertyAnimation | None = None
+        self._fade_target: QWidget | None = None
+        self._shortcuts: list[QShortcut] = []
 
         self.setWindowTitle("x39ctl - X-39 PRO Control")
         self.resize(1180, 800)
@@ -219,6 +224,13 @@ class MainWindow(QMainWindow):
         self.about_page.dryRunToggled.connect(self._set_dry_run)
         self.about_page.set_dry_run(dry_run)
 
+        # -- keyboard shortcuts -------------------------------------------
+        for sequence in ("Ctrl+R", "F5"):
+            self._add_shortcut(sequence, self.refresh)
+        for index in range(len(_NAV_ITEMS)):
+            self._add_shortcut(f"Ctrl+{index + 1}", partial(self.navigate, index))
+        self._add_shortcut("Ctrl+S", self._save_current_macro)
+
         self._nav_buttons[0].setChecked(True)
         for page in self._pages:
             setter = getattr(page, "set_connected", None)
@@ -263,7 +275,7 @@ class MainWindow(QMainWindow):
                 section = make_label(caption, "brand-sub")
                 section.setContentsMargins(6, 10 if index else 0, 0, 4)
                 layout.addWidget(section)
-            button = make_button(title, tooltip=tooltip)
+            button = make_button(title, tooltip=f"{tooltip} (Ctrl+{index + 1})")
             button.setProperty("nav", True)
             button.setCheckable(True)
             button.setIcon(glyph_icon(_NAV_ICONS[index]))
@@ -279,7 +291,11 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.status_pill)
         layout.addSpacing(4)
 
-        self.refresh_button = make_button("Refresh", variant="primary", tooltip="Read the mouse again")
+        self.refresh_button = make_button(
+            "Refresh", tooltip="Read the mouse again (Ctrl+R or F5)"
+        )
+        self.refresh_button.setIcon(glyph_icon("refresh"))
+        self.refresh_button.setIconSize(QSize(16, 16))
         self.refresh_button.clicked.connect(self.refresh)
         layout.addWidget(self.refresh_button)
 
@@ -290,16 +306,61 @@ class MainWindow(QMainWindow):
         return sidebar
 
     # -- navigation --------------------------------------------------------
+    def _add_shortcut(self, sequence: str, callback: Callable[[], None]) -> None:
+        shortcut = QShortcut(QKeySequence(sequence), self)
+        shortcut.setContext(Qt.ShortcutContext.ApplicationShortcut)
+        shortcut.activated.connect(callback)
+        self._shortcuts.append(shortcut)
+
+    def _save_current_macro(self) -> None:
+        """Ctrl+S saves only while the Macros page is on screen."""
+        if self.stack.currentIndex() == _MACROS_INDEX:
+            self.macros_page.save_macro()
+
     def navigate(self, index: int) -> None:
         """Show the page at *index* (0 = Overview)."""
         if not 0 <= index < len(self._pages):
             return
+        changed = self.stack.currentIndex() != index
         self.stack.setCurrentIndex(index)
         button = self._nav_buttons[index]
         if not button.isChecked():
             button.setChecked(True)
+        if changed:
+            self._animate_page_in()
         if index == _PRESETS_INDEX:
             self.presets_page.reload()
+
+    def _animate_page_in(self) -> None:
+        """Fade the newly opened page in unless reduced motion is requested."""
+        if self._page_fade is not None:
+            self._page_fade.stop()
+            self._page_fade = None
+        if self._fade_target is not None:
+            self._fade_target.setGraphicsEffect(None)  # type: ignore[arg-type]
+            self._fade_target = None
+        if not animations_enabled():
+            return
+        current = self.stack.currentWidget()
+        if current is None:
+            return
+        effect = QGraphicsOpacityEffect(current)
+        current.setGraphicsEffect(effect)
+        animation = QPropertyAnimation(effect, b"opacity", self)
+        animation.setDuration(140)
+        animation.setStartValue(0.55)
+        animation.setEndValue(1.0)
+        animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        animation.finished.connect(lambda target=current: self._finish_page_fade(target))
+        self._page_fade = animation
+        self._fade_target = current
+        animation.start()
+
+    def _finish_page_fade(self, target: QWidget) -> None:
+        if self._fade_target is target:
+            target.setGraphicsEffect(None)  # type: ignore[arg-type]
+            self._fade_target = None
+            self._page_fade = None
 
     def _open_binding(self, token: str) -> None:
         """Jump from a mouse render button to its macro binding editor."""

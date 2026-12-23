@@ -27,6 +27,17 @@ _LINKS = (
     ("Python API", "https://github.com/DeoMatiz/x39ctl/blob/main/docs/api.md"),
 )
 
+#: (keys, description) rows for the shortcuts card.
+_SHORTCUTS = (
+    ("Ctrl+R / F5", "Read the mouse again"),
+    ("Ctrl+1 \u2026 Ctrl+6", "Jump between pages"),
+    ("Ctrl+S", "Save & assign the macro on the Macros & buttons page"),
+    ("Enter", "Edit the selected macro block"),
+    ("Delete", "Remove the selected macro block"),
+    ("Ctrl+\u2191 / Ctrl+\u2193", "Move the selected macro block"),
+    ("Double-click", "Edit a macro block or restore a backup"),
+)
+
 
 class AboutPage(QWidget):
     """Device information, dry-run switch and project links."""
@@ -119,6 +130,26 @@ class AboutPage(QWidget):
         folder_row.addWidget(self.open_button)
         options_layout.addLayout(folder_row)
         outer.addWidget(options_card)
+
+        shortcuts_card = Card()
+        shortcuts_layout = QVBoxLayout(shortcuts_card)
+        shortcuts_layout.setContentsMargins(20, 14, 20, 16)
+        shortcuts_layout.setSpacing(10)
+        shortcuts_layout.addWidget(make_label("Keyboard shortcuts", "h3"))
+        shortcuts_grid = QGridLayout()
+        shortcuts_grid.setContentsMargins(0, 0, 0, 0)
+        shortcuts_grid.setHorizontalSpacing(14)
+        shortcuts_grid.setVerticalSpacing(7)
+        shortcuts_grid.setColumnStretch(1, 1)
+        self.shortcut_rows: list[tuple[str, str]] = []
+        for row, (keys, caption) in enumerate(_SHORTCUTS):
+            key_label = make_label(keys, "chip")
+            desc_label = make_label(caption, "muted", wrap=True)
+            shortcuts_grid.addWidget(key_label, row, 0, Qt.AlignmentFlag.AlignLeft)
+            shortcuts_grid.addWidget(desc_label, row, 1)
+            self.shortcut_rows.append((keys, caption))
+        shortcuts_layout.addLayout(shortcuts_grid)
+        outer.addWidget(shortcuts_card)
 
         info_row = QHBoxLayout()
         info_row.setSpacing(14)

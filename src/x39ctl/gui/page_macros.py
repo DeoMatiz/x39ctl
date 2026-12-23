@@ -386,7 +386,7 @@ class MacrosPage(QWidget):
         )
         self.save_button = make_action(
             "Save & assign",
-            tooltip="Store this macro in the mouse and assign it to the selected button",
+            tooltip="Store this macro in the mouse and assign it to the selected button (Ctrl+S)",
         )
         self.import_button.clicked.connect(self._choose_msmacro)
         self.clear_button.clicked.connect(self._clear_blocks)

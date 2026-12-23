@@ -122,6 +122,10 @@ def glyph_icon(name: str, color: str = theme.MUTED, size: int = 18) -> QIcon:
             painter.setBrush(QColor(theme.BG))
             painter.drawEllipse(QPointF(knob_x, row_y), 2.0, 2.0)
             painter.setBrush(Qt.BrushStyle.NoBrush)
+    elif name == "refresh":
+        painter.drawArc(QRectF(3.2, 3.2, 11.6, 11.6), 60 * 16, 280 * 16)
+        painter.drawLine(QPointF(12.3, 3.4), QPointF(14.4, 6.3))
+        painter.drawLine(QPointF(14.4, 6.3), QPointF(11.0, 6.9))
     else:
         painter.drawEllipse(QPointF(9, 9), 5.5, 5.5)
 

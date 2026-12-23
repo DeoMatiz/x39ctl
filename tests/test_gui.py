@@ -171,6 +171,105 @@ def test_navigation_switches_pages(make_window) -> None:
     assert window.stack.currentIndex() == 4
 
 
+def test_navigation_shortcuts_and_sidebar_refresh(make_window, monkeypatch) -> None:
+    from PySide6.QtTest import QTest
+
+    window, service, _transport = make_window(auto_refresh=False)
+    window.hide()
+    window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, False)
+    window.show()
+    window.activateWindow()
+    assert QTest.qWaitForWindowActive(window, 1000)
+
+    # The sidebar Refresh is a quiet secondary action with a painted icon and shortcut hint.
+    assert window.refresh_button.property("variant") is None
+    assert window.refresh_button.icon().isNull() is False
+    assert "Ctrl+R" in window.refresh_button.toolTip()
+    assert "Ctrl+1" in window._nav_buttons[0].toolTip()
+    assert "Ctrl+6" in window._nav_buttons[5].toolTip()
+
+    calls: list[int] = []
+    monkeypatch.setattr(service, "refresh", lambda: calls.append(1))
+    window.refresh()
+    QTest.keyClick(window, Qt.Key.Key_R, Qt.KeyboardModifier.ControlModifier)
+    QTest.keyClick(window, Qt.Key.Key_F5)
+    assert len(calls) == 3
+
+    QTest.keyClick(window, Qt.Key.Key_4, Qt.KeyboardModifier.ControlModifier)
+    assert window.stack.currentIndex() == 3
+    assert window._nav_buttons[3].isChecked()
+    QTest.keyClick(window, Qt.Key.Key_1, Qt.KeyboardModifier.ControlModifier)
+    assert window.stack.currentIndex() == 0
+    assert window._nav_buttons[0].isChecked()
+
+    # The about page documents the shortcuts.
+    rows = window.about_page.shortcut_rows
+    assert ("Ctrl+R / F5", "Read the mouse again") in rows
+    assert ("Ctrl+S", "Save & assign the macro on the Macros & buttons page") in rows
+
+
+def test_ctrl_s_saves_macro_only_on_macros_page(make_window, qapp: QApplication) -> None:
+    from PySide6.QtTest import QTest
+
+    window, service, _transport = make_window()
+    assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
+    window.hide()
+    window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, False)
+    window.show()
+    window.activateWindow()
+    assert QTest.qWaitForWindowActive(window, 1000)
+    page = window.macros_page
+    assert "Ctrl+S" in page.save_button.toolTip()
+    window.navigate(3)
+    page.select_button("main:4")
+    page.editor.setPlainText("129:1:0\n1:1:0")
+    QTest.keyClick(window, Qt.Key.Key_S, Qt.KeyboardModifier.ControlModifier)
+    assert wait_until(
+        qapp,
+        lambda: (
+            not window._busy
+            and service.last_state is not None
+            and service.last_state.macros.maps[0].binding_at(4).slot == 1
+        ),
+    )
+
+    # On another page Ctrl+S leaves the draft alone and writes nothing.
+    window.navigate(0)
+    page.select_button("side:3")
+    page.editor.setPlainText("129:1:0\n1:1:0")
+    QTest.keyClick(window, Qt.Key.Key_S, Qt.KeyboardModifier.ControlModifier)
+    qapp.processEvents()
+    assert service.last_state.macros.maps[0].binding_at(9).kind == "function"
+    assert (0, "side:3") not in page._drafts  # still the open editor, not stashed yet
+
+
+def test_page_fade_respects_reduced_motion(make_window, monkeypatch) -> None:
+    from PySide6.QtWidgets import QGraphicsOpacityEffect
+
+    window, _service, _transport = make_window(auto_refresh=False)
+    monkeypatch.delenv("X39CTL_REDUCED_MOTION", raising=False)
+    window.navigate(2)
+    assert isinstance(window.stack.currentWidget().graphicsEffect(), QGraphicsOpacityEffect)
+
+    monkeypatch.setenv("X39CTL_REDUCED_MOTION", "1")
+    window.navigate(4)
+    assert window.stack.currentWidget().graphicsEffect() is None
+    assert window.stack.widget(2).graphicsEffect() is None
+
+
+def test_info_banner_painted_icon_tracks_kind(make_window) -> None:
+    window, _service, _transport = make_window(auto_refresh=False)
+    banner = window.banner
+    for kind in ("info", "success", "warning", "error"):
+        banner.show_message(kind, f"message {kind}")
+        assert banner.kind == kind
+        assert banner.icon.kind == kind
+        assert banner.icon.grab().isNull() is False
+    banner.dismiss()
+    assert banner.isHidden() is True
+    assert banner.isVisible() is False
+
+
 def test_background_poll_updates_live_state(make_window, qapp: QApplication) -> None:
     window, service, transport = make_window(poll_interval_ms=20)
     assert wait_until(qapp, lambda: window._connected and service.last_state is not None)

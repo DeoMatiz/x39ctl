@@ -34,6 +34,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- GUI navigation and feedback polish: the sidebar **Refresh** is now a quiet secondary button
+  with a painted icon, pages fade in gently (skipped with reduced motion), and the info banner
+  uses painted status icons with a short fade-in. New keyboard shortcuts: `Ctrl+R`/`F5`
+  refresh, `Ctrl+1`…`Ctrl+6` switch pages and `Ctrl+S` saves the open macro; all are listed on
+  the Settings & about page.
 - Macros page keeps unsaved edits as in-memory drafts per profile and button: switching to
   another button or profile and back restores the blocks and repeat count, and the button
   table marks pending drafts in amber (`Unsaved · N events`). Drafts are never written to the
