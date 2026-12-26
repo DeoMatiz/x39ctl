@@ -40,8 +40,10 @@ from ..macro import (
 from ..macro_blocks import classify_event
 from ..protocol import PROFILE_COUNT
 from . import theme
-from .macro_widgets import BlockDialog, MacroBlockList, block_badge_icon
+from .device_view import DeviceView
 from .dropdown import PopupDropdown
+from .formatting import binding_label_ru, button_name_ru, events_label
+from .macro_widgets import BlockDialog, MacroBlockList, block_badge_icon
 from .service import DeviceService, DeviceState, read_state
 from .widgets import (
     Card,
@@ -55,26 +57,26 @@ from .widgets import (
 
 #: Labels for every physical button entry (key = button token passed to the API).
 BUTTON_LABELS: dict[str, str] = {
-    "main:1": "Main 1 \u00b7 left click",
-    "main:2": "Main 2 \u00b7 right click",
-    "main:3": "Main 3 \u00b7 middle click",
-    "main:4": "Main 4 \u00b7 Fire key",
-    "main:5": "Main 5 \u00b7 DPI +",
-    "main:6": "Main 6 \u00b7 DPI -",
-    "side:1": "Side 1 \u00b7 key 1",
-    "side:2": "Side 2 \u00b7 key 2",
-    "side:3": "Side 3 \u00b7 key 3",
-    "side:4": "Side 4 \u00b7 key 4",
-    "side:5": "Side 5 \u00b7 key 5",
-    "side:6": "Side 6 \u00b7 key 6",
-    "side:7": "Side 7 \u00b7 key 7",
-    "side:8": "Side 8 \u00b7 key 8",
-    "side:9": "Side 9 \u00b7 key 9",
-    "side:10": "Side 10 \u00b7 key 0",
-    "side:11": "Side 11 \u00b7 keypad +",
-    "side:12": "Side 12 \u00b7 keypad -",
-    "extra:1": "Extra 1 \u00b7 Scroll Up (wheel)",
-    "extra:2": "Extra 2 \u00b7 Scroll Down (wheel)",
+    "main:1": "Основная 1 \u00b7 левый клик",
+    "main:2": "Основная 2 \u00b7 правый клик",
+    "main:3": "Основная 3 \u00b7 клик колесом",
+    "main:4": "Основная 4 \u00b7 кнопка Fire",
+    "main:5": "Основная 5 \u00b7 DPI +",
+    "main:6": "Основная 6 \u00b7 DPI -",
+    "side:1": "Боковая 1 \u00b7 клавиша 1",
+    "side:2": "Боковая 2 \u00b7 клавиша 2",
+    "side:3": "Боковая 3 \u00b7 клавиша 3",
+    "side:4": "Боковая 4 \u00b7 клавиша 4",
+    "side:5": "Боковая 5 \u00b7 клавиша 5",
+    "side:6": "Боковая 6 \u00b7 клавиша 6",
+    "side:7": "Боковая 7 \u00b7 клавиша 7",
+    "side:8": "Боковая 8 \u00b7 клавиша 8",
+    "side:9": "Боковая 9 \u00b7 клавиша 9",
+    "side:10": "Боковая 10 \u00b7 клавиша 0",
+    "side:11": "Боковая 11 \u00b7 цифр. +",
+    "side:12": "Боковая 12 \u00b7 цифр. -",
+    "extra:1": "Доп. 1 \u00b7 прокрутка вверх (колесо)",
+    "extra:2": "Доп. 2 \u00b7 прокрутка вниз (колесо)",
 }
 
 #: Short physical names for the button table (the part of ``BUTTON_LABELS`` before " · ").
@@ -83,37 +85,36 @@ SHORT_BUTTON_LABELS: dict[str, str] = {
 }
 
 #: Foreground for table rows backed by a macro (legible on SURFACE, CARD and selected CARD_ACTIVE).
-_MACRO_ACTION_COLOR = "#CDBFFF"
+_MACRO_ACTION_COLOR = "#7FE9CF"
 
 #: Button tokens in canonical hardware order (canonical IDs 1..20).
 _BUTTON_TOKENS: tuple[str, ...] = tuple(
-    f"{parse_button(button_id).group}:{parse_button(button_id).number}"
-    for button_id in range(1, 21)
+    f"{parse_button(button_id).group}:{parse_button(button_id).number}" for button_id in range(1, 21)
 )
 
 _EDITOR_PLACEHOLDER = (
-    "One raw event per line, for example:\n"
-    "129:1:0  left button down\n"
-    "1:1:0    left button up\n"
-    "132:27:0 keyboard key down (usage 0x1b = X)\n"
-    "4:27:0   keyboard key up\n"
-    "6:25:0   250 ms delay (Map 6 = 10 * (HI:LO) ms)"
+    "Одно сырое событие в строке, например:\n"
+    "129:1:0  левая кнопка нажата\n"
+    "1:1:0    левая кнопка отпущена\n"
+    "132:27:0 клавиша нажата (usage 0x1b = X)\n"
+    "4:27:0   клавиша отпущена\n"
+    "6:25:0   задержка 250 мс (Map 6 = 10 * (HI:LO) мс)"
 )
 
 _RAW_HINT = (
-    "Each line is one raw 3-byte event MAP:LO:HI (decimal or 0x hex). "
-    "Map 6 is a delay: 10 * (HI:LO) ms, so 6:1:0 waits 10 ms. Without any "
-    "delay the vendor tool inserts a 10 ms delay after every four events."
+    "Каждая строка — одно сырое событие из 3 байт MAP:LO:HI (десятичные или 0x hex). "
+    "Map 6 — задержка: 10 * (HI:LO) мс, поэтому 6:1:0 ждёт 10 мс. Если задержек нет, "
+    "утилита производителя вставляет 10 мс после каждых четырёх событий."
 )
 
 _BUTTON1_WARNING = (
-    "Main 1 is left click: assigning a macro replaces normal clicking. "
-    "Restore factory function puts 0x81 (left click) back safely."
+    "Основная 1 — левый клик: назначение макроса заменяет обычный клик. "
+    "«Вернуть заводскую функцию» безопасно возвращает 0x81 (левый клик)."
 )
 
 _NO_FREE_CELL = (
-    "All 20 macro memory cells are in use. Restore another button to its factory "
-    "function to free a cell, then try again."
+    "Все 20 ячеек памяти макросов заняты. Верните другую кнопку к заводской функции, "
+    "чтобы освободить ячейку, и повторите."
 )
 
 
@@ -129,7 +130,7 @@ def parse_event_lines(text: str) -> list[MacroEvent]:
         try:
             events.append(MacroEvent.parse(line))
         except ValueError as exc:
-            raise ValueError(f"line {number}: {exc}") from exc
+            raise ValueError(f"строка {number}: {exc}") from exc
     return events
 
 
@@ -140,25 +141,24 @@ def events_to_text(events: tuple[MacroEvent, ...]) -> str:
 
 def _slot_state(block: MacroBlock) -> str:
     if block.is_unprogrammed:
-        return "unprogrammed"
+        return "не запрограммировано"
     if block.is_empty:
-        return "empty"
-    count = len(block.events)
-    return f"{count} event" + ("" if count == 1 else "s")
+        return "пусто"
+    return events_label(len(block.events))
 
 
 def _events_label(count: int) -> str:
-    return f"{count} event" + ("" if count == 1 else "s")
+    return events_label(count)
 
 
 def _binding_summary(binding: ButtonBinding, block: MacroBlock | None) -> str:
     """One-line description of what a button currently does."""
     if binding.macro is None:
-        return binding.label
-    loops = "" if binding.macro.loops == 1 else f" \u00b7 repeat \u00d7{binding.macro.loops}"
+        return binding_label_ru(binding)
+    loops = "" if binding.macro.loops == 1 else f" \u00b7 повтор \u00d7{binding.macro.loops}"
     if block is None or not block.events:
-        return "Empty macro" + loops
-    return f"Macro \u00b7 {_events_label(len(block.events))}{loops}"
+        return "Пустой макрос" + loops
+    return f"Макрос \u00b7 {_events_label(len(block.events))}{loops}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,15 +195,15 @@ class MacrosPage(QWidget):
         outer.setSpacing(16)
 
         header = PageHeader(
-            "Macros & buttons",
-            "Pick a button, build what it should do from Mouse, Key, Move and Delay blocks, "
-            "then press Save & assign. x39ctl stores the macro and binds the button for you.",
+            "Кнопки и макросы",
+            "Выберите кнопку на мыши или в списке, соберите макрос из блоков "
+            "и нажмите «Сохранить и назначить».",
         )
         self.backup_button = make_button(
-            "Backup maps", variant="ghost", tooltip="Save all button maps and macro cells to a JSON file"
+            "Копия карт", variant="ghost", tooltip="Сохранить все карты кнопок и ячейки макросов в JSON-файл"
         )
         self.apply_button = make_button(
-            "Apply all", variant="primary", tooltip="Re-send maps, lighting and macros to the mouse"
+            "Применить всё", variant="primary", tooltip="Повторно отправить в мышь карты, подсветку и макросы"
         )
         self.backup_button.clicked.connect(self._backup)
         self.apply_button.clicked.connect(self._apply_all)
@@ -215,6 +215,13 @@ class MacrosPage(QWidget):
         body.setSpacing(14)
 
         # -- button list ----------------------------------------------------
+        left = QVBoxLayout()
+        left.setSpacing(14)
+        self.device_view = DeviceView()
+        self.device_view.canvas.setMinimumHeight(400)
+        self.device_view.buttonActivated.connect(self.select_button)
+        left.addWidget(self.device_view)
+
         buttons_card = Card()
         buttons_layout = QVBoxLayout(buttons_card)
         buttons_layout.setContentsMargins(14, 15, 12, 15)
@@ -223,23 +230,23 @@ class MacrosPage(QWidget):
         profile_row = QHBoxLayout()
         profile_row.setContentsMargins(0, 0, 0, 0)
         profile_row.setSpacing(8)
-        profile_row.addWidget(make_label("PROFILE", "eyebrow"))
+        profile_row.addWidget(make_label("ПРОФИЛЬ", "eyebrow"))
         self.profile_combo = PopupDropdown()
         for profile in range(PROFILE_COUNT):
-            self.profile_combo.addItem(f"Profile {profile + 1}", profile)
+            self.profile_combo.addItem(f"Профиль {profile + 1}", profile)
         self.profile_combo.currentIndexChanged.connect(self._on_profile_changed)
         profile_row.addWidget(self.profile_combo, 1)
         buttons_layout.addLayout(profile_row)
         buttons_layout.addWidget(
             make_label(
-                "Choose a button to open its macro. Changes reach the mouse only when you save.",
+                "Выберите кнопку, чтобы открыть её макрос. Изменения попадают в мышь только после сохранения.",
                 "dim",
                 wrap=True,
             )
         )
 
         self.button_table = QTableWidget(len(_BUTTON_TOKENS), 2)
-        self.button_table.setHorizontalHeaderLabels(["Button", "Currently does"])
+        self.button_table.setHorizontalHeaderLabels(["Кнопка", "Сейчас делает"])
         self.button_table.verticalHeader().setVisible(False)
         self.button_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.button_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -247,7 +254,7 @@ class MacrosPage(QWidget):
         self.button_table.setShowGrid(False)
         self.button_table.setAlternatingRowColors(True)
         self.button_table.setProperty("dense", True)
-        self.button_table.setMinimumHeight(430)
+        self.button_table.setMinimumHeight(230)
         self.button_table.setMinimumWidth(300)
         header_view = self.button_table.horizontalHeader()
         header_view.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -256,7 +263,8 @@ class MacrosPage(QWidget):
             lambda row, _column, _prev_row, _prev_column: self._on_button_row_changed(row)
         )
         buttons_layout.addWidget(self.button_table, 1)
-        body.addWidget(buttons_card, 5)
+        left.addWidget(buttons_card, 1)
+        body.addLayout(left, 5)
 
         right = QVBoxLayout()
         right.setSpacing(14)
@@ -269,28 +277,28 @@ class MacrosPage(QWidget):
 
         title_row = QHBoxLayout()
         title_row.setContentsMargins(0, 0, 0, 0)
-        self.button_title = make_label("Main 1", "h3")
-        self.editor_state = StatusTag("No device")
+        self.button_title = make_label("Основная 1", "h3")
+        self.editor_state = StatusTag("Нет устройства")
         title_row.addWidget(self.button_title)
         title_row.addStretch(1)
         title_row.addWidget(self.editor_state)
         editor_layout.addLayout(title_row)
 
-        self.binding_status = make_label("No device", "muted", wrap=True)
+        self.binding_status = make_label("Нет устройства", "muted", wrap=True)
         editor_layout.addWidget(self.binding_status)
         editor_layout.addWidget(Divider())
 
         add_row = QHBoxLayout()
         add_row.setContentsMargins(0, 0, 0, 0)
         add_row.setSpacing(7)
-        add_row.addWidget(make_label("ADD BLOCK", "eyebrow"))
+        add_row.addWidget(make_label("ДОБАВИТЬ БЛОК", "eyebrow"))
         add_row.addSpacing(3)
         self.add_buttons: dict[str, QPushButton] = {}
         for kind, label, tip in (
-            ("mouse", "Mouse", "Add a mouse-button block: click, hold down or release"),
-            ("key", "Key", "Add an ordinary keyboard key block (USB HID usage)"),
-            ("move", "Move", "Add a relative cursor move block"),
-            ("delay", "Delay", "Add a wait block (Map 6, 10 ms steps)"),
+            ("mouse", "Мышь", "Добавить блок кнопки мыши: клик, удержание или отпускание"),
+            ("key", "Клавиша", "Добавить блок обычной клавиши клавиатуры (USB HID usage)"),
+            ("move", "Движение", "Добавить блок относительного перемещения курсора"),
+            ("delay", "Задержка", "Добавить блок ожидания (Map 6, шаг 10 мс)"),
         ):
             button = make_button(label, tooltip=tip)
             button.setProperty("chip", True)
@@ -317,19 +325,22 @@ class MacrosPage(QWidget):
         block_actions = QHBoxLayout()
         block_actions.setContentsMargins(0, 0, 0, 0)
         block_actions.setSpacing(4)
-        hint = make_label("Enter edit \u00b7 Del remove \u00b7 Ctrl+\u2191/\u2193 move \u00b7 drag to reorder", "dim")
+        hint = make_label(
+            "Enter — изменить \u00b7 Del — удалить \u00b7 Ctrl+\u2191/\u2193 — сдвинуть \u00b7 перетаскивание — порядок",
+            "dim",
+        )
         self.block_hint = hint
         block_actions.addWidget(hint)
         block_actions.addStretch(1)
-        self.edit_button = make_button("Edit", variant="ghost", tooltip="Edit the selected block")
+        self.edit_button = make_button("Изменить", variant="ghost", tooltip="Редактировать выбранный блок")
         self.delete_button = make_button(
-            "Delete", variant="ghost", tooltip="Remove the selected block (Delete key)"
+            "Удалить", variant="ghost", tooltip="Удалить выбранный блок (клавиша Delete)"
         )
         self.up_button = make_button(
-            "Up", variant="ghost", tooltip="Move the selected block up (Ctrl+Up)"
+            "Вверх", variant="ghost", tooltip="Сдвинуть выбранный блок вверх (Ctrl+Up)"
         )
         self.down_button = make_button(
-            "Down", variant="ghost", tooltip="Move the selected block down (Ctrl+Down)"
+            "Вниз", variant="ghost", tooltip="Сдвинуть выбранный блок вниз (Ctrl+Down)"
         )
         for button in (self.edit_button, self.delete_button, self.up_button, self.down_button):
             button.setProperty("chip", True)
@@ -366,23 +377,24 @@ class MacrosPage(QWidget):
         editor_actions.setContentsMargins(0, 0, 0, 0)
         editor_actions.setSpacing(8)
         self.raw_toggle = make_button(
-            "Raw events",
-            tooltip="Show or hide the raw MAP:LO:HI text view of the blocks",
+            "Сырые события",
+            tooltip="Показать или скрыть текст блоков в виде MAP:LO:HI",
         )
         self.raw_toggle.setCheckable(True)
         self.raw_toggle.setProperty("chip", True)
         self.raw_toggle.toggled.connect(self._on_raw_toggled)
         self.import_button = make_button(
-            "Import file",
+            "Импорт файла",
             variant="ghost",
-            tooltip="Load events from a vendor .MSMACRO macro file into the editor",
+            tooltip="Загрузить события из макроса производителя .MSMACRO в редактор",
         )
         self.clear_button = make_button(
-            "Clear blocks", tooltip="Remove all blocks from the editor (not saved until Save & assign)"
+            "Очистить блоки",
+            tooltip="Убрать все блоки из редактора (не сохраняется до «Сохранить и назначить»)",
         )
         self.save_button = make_action(
-            "Save & assign",
-            tooltip="Store this macro in the mouse and assign it to the selected button (Ctrl+S)",
+            "Сохранить и назначить",
+            tooltip="Записать макрос в мышь и назначить его выбранной кнопке (Ctrl+S)",
         )
         self.import_button.clicked.connect(self._choose_msmacro)
         self.clear_button.clicked.connect(self._clear_blocks)
@@ -397,16 +409,16 @@ class MacrosPage(QWidget):
         repeat_row = QHBoxLayout()
         repeat_row.setContentsMargins(0, 0, 0, 0)
         repeat_row.setSpacing(8)
-        repeat_row.addWidget(make_label("REPEAT", "eyebrow"))
+        repeat_row.addWidget(make_label("ПОВТОР", "eyebrow"))
         self.loops_spin = QSpinBox()
         self.loops_spin.setRange(1, 255)
         self.loops_spin.setValue(1)
         self.loops_spin.setSuffix("x")
-        self.loops_spin.setToolTip("How many times the macro runs each time the button is pressed")
+        self.loops_spin.setToolTip("Сколько раз макрос выполняется при каждом нажатии кнопки")
         self.loops_spin.valueChanged.connect(self._on_loops_changed)
         repeat_row.addWidget(self.loops_spin)
         repeat_row.addWidget(
-            make_label("Runs per button press.", "dim"),
+            make_label("Раз за нажатие кнопки.", "dim"),
             1,
         )
         repeat_row.addStretch(1)
@@ -418,7 +430,7 @@ class MacrosPage(QWidget):
         self.left_warning = make_label(_BUTTON1_WARNING, "dim", wrap=True)
         self.left_warning.hide()
         self.unbind_button = make_button(
-            "Restore factory function", tooltip="Remove this button's macro and restore its default action"
+            "Вернуть заводскую функцию", tooltip="Убрать макрос с этой кнопки и вернуть действие по умолчанию"
         )
         self.unbind_button.clicked.connect(self._unbind)
         bind_buttons.addWidget(self.left_warning, 1)
@@ -476,7 +488,11 @@ class MacrosPage(QWidget):
         and is discarded on switching, like before drafts existed.
         """
         has_events = self.block_list.count() > 0
-        if not self._connected or self._raw_error or not (self._dirty or (self._loops_touched and has_events)):
+        if (
+            not self._connected
+            or self._raw_error
+            or not (self._dirty or (self._loops_touched and has_events))
+        ):
             return
         key = (self._loaded_profile if profile is None else profile, self._selected_button)
         self._drafts[key] = _Draft(
@@ -486,6 +502,7 @@ class MacrosPage(QWidget):
         )
 
     def _activate_button(self, token: str) -> None:
+        self.device_view.show_button(token)
         self._stash_draft()
         self._selected_button = token
         self._raw_error = ""
@@ -498,7 +515,7 @@ class MacrosPage(QWidget):
         if self._loading:
             return
         self._stash_draft(profile=self._loaded_profile)
-        self._loaded_profile = int(self.profile_combo.currentData())
+        self._loaded_profile = self._selected_profile()
         self._raw_error = ""
         self._dirty = False
         self._loops_touched = False
@@ -509,7 +526,7 @@ class MacrosPage(QWidget):
     def _current_binding(self) -> ButtonBinding | None:
         if self._state is None:
             return None
-        profile = int(self.profile_combo.currentData())
+        profile = self._selected_profile()
         return self._state.macros.maps[profile].binding_at(self._selected_button)
 
     def _current_block(self, binding: ButtonBinding | None = None) -> MacroBlock | None:
@@ -519,15 +536,19 @@ class MacrosPage(QWidget):
         return self._state.macros.slots[binding.slot - 1]
 
     # -- state -------------------------------------------------------------
+    def _selected_profile(self) -> int:
+        data = self.profile_combo.currentData()
+        return data if isinstance(data, int) else 0
+
     def apply_state(self, state: DeviceState) -> None:
         self._connected = True
         self._state = state
         self._loading = True
         try:
             for profile in range(PROFILE_COUNT):
-                label = f"Profile {profile + 1}"
+                label = f"Профиль {profile + 1}"
                 if profile == state.active_profile:
-                    label += " (active)"
+                    label += " (активен)"
                 self.profile_combo.setItemText(profile, label)
             self._refresh_button_table()
             row = _BUTTON_TOKENS.index(self._selected_button)
@@ -577,15 +598,15 @@ class MacrosPage(QWidget):
         self._loaded_key = None
         self._set_events([], dirty=False)
         self.button_title.setText(BUTTON_LABELS[self._selected_button])
-        self.editor_state.set_state("No device", "danger")
-        self.binding_status.setText("Connect the mouse to read its macros.")
+        self.editor_state.set_state("Нет устройства", "danger")
+        self.binding_status.setText("Подключите мышь, чтобы прочитать макросы.")
         self.left_warning.hide()
         self._update_enabled()
 
     def _refresh_button_table(self) -> None:
         if self._state is None:
             return
-        profile = int(self.profile_combo.currentData())
+        profile = self._selected_profile()
         info = self._state.macros
         button_map = info.maps[profile]
         for row, token in enumerate(_BUTTON_TOKENS):
@@ -602,26 +623,26 @@ class MacrosPage(QWidget):
             macro = binding.macro
             draft = self._drafts.get((profile, token))
             if draft is not None:
-                summary = f"Unsaved \u00b7 {_events_label(len(draft.events))}"
+                summary = f"Не сохранено \u00b7 {_events_label(len(draft.events))}"
                 if draft.loops != 1:
-                    summary += f" \u00b7 repeat \u00d7{draft.loops}"
+                    summary += f" \u00b7 повтор \u00d7{draft.loops}"
                 action_item.setText(summary)
                 action_item.setForeground(QColor(theme.YELLOW))
                 font.setBold(True)
                 action_item.setToolTip(
-                    "Unsaved edits for this button. Not written to the mouse "
-                    "until you press Save & assign."
+                    "Несохранённые правки этой кнопки. Не попадут в мышь, пока вы не нажмёте "
+                    "«Сохранить и назначить»."
                 )
             elif macro is not None:
                 action_item.setForeground(QColor(_MACRO_ACTION_COLOR))
                 font.setBold(True)
                 action_item.setToolTip(
-                    f"Macro in cell {macro.slot} of {MACRO_SLOT_COUNT} - repeat \u00d7{macro.loops}"
+                    f"Макрос в ячейке {macro.slot} из {MACRO_SLOT_COUNT} — повтор \u00d7{macro.loops}"
                 )
             else:
                 action_item.setData(Qt.ItemDataRole.ForegroundRole, None)
                 font.setBold(False)
-                action_item.setToolTip("Factory function")
+                action_item.setToolTip("Заводская функция")
             action_item.setFont(font)
             name_item = self.button_table.item(row, 0)
             if name_item is None:
@@ -659,7 +680,7 @@ class MacrosPage(QWidget):
         binding = self._current_binding()
         block = self._current_block(binding)
         events = list(block.events) if block is not None and not block.is_unprogrammed else []
-        profile = int(self.profile_combo.currentData())
+        profile = self._selected_profile()
         self._loaded_profile = profile
         key = (self._selected_button, profile, tuple(events))
         if not force and (self._dirty or key == self._loaded_key):
@@ -704,20 +725,20 @@ class MacrosPage(QWidget):
         count = self.block_list.count()
         self.button_title.setText(BUTTON_LABELS[self._selected_button])
         if self._state is None:
-            self.editor_state.set_state("No device", "danger")
+            self.editor_state.set_state("Нет устройства", "danger")
         elif self._raw_error:
-            self.editor_state.set_state("Invalid raw text", "danger")
+            self.editor_state.set_state("Неверный сырой текст", "danger")
         elif binding is not None and binding.macro is not None:
             if self._dirty or self._loops_touched:
-                self.editor_state.set_state(f"Unsaved \u00b7 {_events_label(count)}", "warning")
+                self.editor_state.set_state(f"Не сохранено \u00b7 {_events_label(count)}", "warning")
             elif block is None or block.is_empty or block.is_unprogrammed:
-                self.editor_state.set_state("Empty macro", "neutral")
+                self.editor_state.set_state("Пустой макрос", "neutral")
             else:
                 self.editor_state.set_state(_slot_state(block), "success")
         elif self._dirty or count:
-            self.editor_state.set_state(f"New \u00b7 {_events_label(count)}", "accent")
+            self.editor_state.set_state(f"Новый \u00b7 {_events_label(count)}", "accent")
         else:
-            self.editor_state.set_state("No macro yet", "neutral")
+            self.editor_state.set_state("Макроса пока нет", "neutral")
 
     def _update_raw_error(self) -> None:
         if self._raw_error:
@@ -728,17 +749,17 @@ class MacrosPage(QWidget):
 
     def _update_binding_status(self) -> None:
         if self._state is None:
-            self.binding_status.setText("Connect the mouse to read its macros.")
+            self.binding_status.setText("Подключите мышь, чтобы прочитать макросы.")
             self.left_warning.hide()
             return
-        profile = int(self.profile_combo.currentData())
+        profile = self._selected_profile()
         ref = parse_button(self._selected_button)
         binding = self._state.macros.maps[profile].binding_at(ref)
         block = self._current_block(binding)
         summary = _binding_summary(binding, block)
-        text = f"Profile {profile + 1} \u00b7 {ref.name}: {summary}"
+        text = f"Профиль {profile + 1} \u00b7 {button_name_ru(ref)}: {summary}"
         if binding.macro is not None:
-            text += f" \u00b7 cell {binding.macro.slot} of {MACRO_SLOT_COUNT}"
+            text += f" \u00b7 ячейка {binding.macro.slot} из {MACRO_SLOT_COUNT}"
         self.binding_status.setText(text)
         self.left_warning.setVisible(ref.id == 1)
 
@@ -748,7 +769,7 @@ class MacrosPage(QWidget):
         try:
             events = parse_event_lines(self.editor.toPlainText())
         except ValueError as exc:
-            self._raw_error = f"Raw events error: {exc}"
+            self._raw_error = f"Ошибка сырых событий: {exc}"
             self._dirty = True
             self._update_raw_error()
             self._update_header()
@@ -812,8 +833,7 @@ class MacrosPage(QWidget):
         )
         is_macro = binding is not None and binding.macro is not None
         can_save = editable and (
-            (has_events and (self._dirty or not is_macro or loops_changed))
-            or bool(self._raw_error)
+            (has_events and (self._dirty or not is_macro or loops_changed)) or bool(self._raw_error)
         )
         self.button_table.setEnabled(has_device)
         self.block_list.setEnabled(editable)
@@ -847,9 +867,7 @@ class MacrosPage(QWidget):
         insert_at = len(events) if row < 0 else row + 1
         added = dialog.events()
         updated = events[:insert_at] + added + events[insert_at:]
-        self._set_events(
-            updated, dirty=True, select_row=insert_at + len(added) - 1, flash=True
-        )
+        self._set_events(updated, dirty=True, select_row=insert_at + len(added) - 1, flash=True)
 
     def _edit_block(self, row: int | None = None) -> None:
         if not self._connected or self._busy:
@@ -866,9 +884,7 @@ class MacrosPage(QWidget):
             return
         replacement = dialog.events()
         updated = events[:row] + replacement + events[row + 1 :]
-        self._set_events(
-            updated, dirty=True, select_row=row + len(replacement) - 1, flash=True
-        )
+        self._set_events(updated, dirty=True, select_row=row + len(replacement) - 1, flash=True)
 
     def _delete_block(self, row: int | None = None) -> None:
         if not self._connected or self._busy:
@@ -904,7 +920,7 @@ class MacrosPage(QWidget):
         try:
             return parse_event_lines(self.editor.toPlainText())
         except ValueError as exc:
-            self.message.emit("error", f"Invalid macro events: {exc}")
+            self.message.emit("error", f"Недопустимые события макроса: {exc}")
             return None
 
     def _allocate_slot(self) -> int | None:
@@ -929,9 +945,9 @@ class MacrosPage(QWidget):
         if events is None:
             return
         if not events:
-            self.message.emit("warning", "Add at least one block before assigning the macro.")
+            self.message.emit("warning", "Добавьте хотя бы один блок, прежде чем назначать макрос.")
             return
-        profile = int(self.profile_combo.currentData())
+        profile = self._selected_profile()
         ref = parse_button(self._selected_button)
         binding = self._current_binding()
         slot = binding.slot if binding is not None and binding.slot is not None else None
@@ -953,13 +969,13 @@ class MacrosPage(QWidget):
             self._loaded_key = None
             self._drafts.pop((profile, f"{ref.group}:{ref.number}"), None)
             text = (
-                f"Profile {profile + 1} \u00b7 {ref.name}: macro saved and assigned "
-                f"({_events_label(len(events))}, repeat \u00d7{loops})."
+                f"Профиль {profile + 1} \u00b7 {button_name_ru(ref)}: макрос сохранён и назначен "
+                f"({_events_label(len(events))}, повтор \u00d7{loops})."
             )
             self._on_macro_written(result, text, flash=True)
             self._refresh_button_table()
 
-        self.service.run(work, done, label=f"Saving macro for {ref.name}...")
+        self.service.run(work, done, label=f"Сохранение макроса для {button_name_ru(ref)}…")
 
     def _save_macro(self) -> None:
         self.save_macro()
@@ -978,23 +994,21 @@ class MacrosPage(QWidget):
         try:
             events = load_msmacro(path)
         except OSError as exc:
-            self.message.emit("error", f"Cannot read {path}: {exc}")
+            self.message.emit("error", f"Не удалось прочитать {path}: {exc}")
             return
-        self._set_events(
-            list(events), dirty=True, select_row=0 if events else None, flash=False
-        )
+        self._set_events(list(events), dirty=True, select_row=0 if events else None, flash=False)
         self.message.emit(
             "info",
-            f"Loaded {len(events)} event(s) from {Path(path).name}. "
-            "Review them, then press Save & assign.",
+            f"Загружено событий: {len(events)} из {Path(path).name}. "
+            "Проверьте их и нажмите «Сохранить и назначить».",
         )
 
     def _choose_msmacro(self) -> None:
         path, _selected = QFileDialog.getOpenFileName(
             self,
-            "Import vendor macro",
+            "Импорт макроса производителя",
             "",
-            "Vendor macros (*.MSMACRO *.msmacro *.txt);;All files (*)",
+            "Макросы производителя (*.MSMACRO *.msmacro *.txt);;Все файлы (*)",
         )
         if path:
             self.import_msmacro(path)
@@ -1003,16 +1017,14 @@ class MacrosPage(QWidget):
         """Restore the factory function of the selected button (applies immediately)."""
         if not self._connected or self._busy:
             return
-        profile = int(self.profile_combo.currentData())
+        profile = self._selected_profile()
         ref = parse_button(self._selected_button)
         binding = self._current_binding()
         slot = binding.slot if binding is not None else None
         clear_slot = False
         if slot is not None and self._state is not None:
             others = [
-                use
-                for use in self._state.macros.slot_usage().get(slot, ())
-                if use != (profile, ref.id)
+                use for use in self._state.macros.slot_usage().get(slot, ()) if use != (profile, ref.id)
             ]
             clear_slot = not others
 
@@ -1029,11 +1041,11 @@ class MacrosPage(QWidget):
             self._drafts.pop((profile, f"{ref.group}:{ref.number}"), None)
             self._on_result(
                 result,
-                f"Profile {profile + 1} \u00b7 {ref.name} was restored to its factory function.",
+                f"Профиль {profile + 1} \u00b7 {button_name_ru(ref)}: возвращена заводская функция.",
             )
             self._refresh_button_table()
 
-        self.service.run(work, done, label=f"Restoring {ref.name}...")
+        self.service.run(work, done, label=f"Возврат {button_name_ru(ref)}…")
 
     def _unbind(self) -> None:
         self.unbind()
@@ -1049,10 +1061,8 @@ class MacrosPage(QWidget):
 
         self.service.run(
             work,
-            lambda result: self._on_result(
-                result, "All maps, lighting and macros were applied and verified."
-            ),
-            label="Applying maps and macros...",
+            lambda result: self._on_result(result, "Все карты, подсветка и макросы применены и проверены."),
+            label="Применение карт и макросов…",
         )
 
     def _apply_all(self) -> None:
@@ -1068,8 +1078,8 @@ class MacrosPage(QWidget):
 
         self.service.run(
             work,
-            lambda result: self.message.emit("success", f"Saved button maps and macros to {result}"),
-            label="Saving macro backup...",
+            lambda result: self.message.emit("success", f"Карты кнопок и макросы сохранены в {result}"),
+            label="Сохранение резервной копии макросов…",
         )
 
     def _backup(self) -> None:
@@ -1080,11 +1090,10 @@ class MacrosPage(QWidget):
         if isinstance(result, DeviceState):
             self.service.publish(result)
         if flash:
-            self.save_button.flash_success("Saved & assigned")
+            self.save_button.flash_success("Сохранено")
         self.message.emit("success", text)
 
     def _on_result(self, result: object, text: str) -> None:
         if isinstance(result, DeviceState):
             self.service.publish(result)
         self.message.emit("success", text)
-

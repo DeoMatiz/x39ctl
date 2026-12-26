@@ -22,8 +22,8 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QBrush,
-    QEnterEvent,
     QColor,
+    QEnterEvent,
     QFont,
     QLinearGradient,
     QPainter,
@@ -106,8 +106,8 @@ class RailToggle(QPushButton):
         self.setFixedSize(26, 26)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setToolTip("Collapse sidebar")
-        self.setAccessibleName("Collapse sidebar")
+        self.setToolTip("Свернуть панель")
+        self.setAccessibleName("Свернуть панель")
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self._angle = 0.0
         self._hovered = False
@@ -139,7 +139,7 @@ class RailToggle(QPushButton):
             animation.valueChanged.connect(lambda value: self.set_angle(float(value)))
             animation.start()
             self._animation = animation
-        text = "Expand sidebar" if collapsed else "Collapse sidebar"
+        text = "Развернуть панель" if collapsed else "Свернуть панель"
         self.setToolTip(text)
         self.setAccessibleName(text)
 
@@ -400,7 +400,7 @@ class Sidebar(QFrame):
         brand_column.setContentsMargins(0, 0, 0, 0)
         brand_column.setSpacing(0)
         self.brand_label = make_label("x39ctl", "brand")
-        self.subtitle = make_label("X-39 PRO CONTROL", "brand-sub")
+        self.subtitle = make_label("E-YOOSO X-39 PRO", "brand-sub")
         self.subtitle.setStyleSheet("font-size: 8px; letter-spacing: 1px;")
         brand_column.addWidget(self.brand_label)
         brand_column.addWidget(self.subtitle)
@@ -413,7 +413,7 @@ class Sidebar(QFrame):
         )
         self._header_layout.addWidget(self.version_chip, 0, Qt.AlignmentFlag.AlignVCenter)
         self._layout.addWidget(self._header)
-        self._layout.addSpacing(12)
+        self._layout.addSpacing(34)
 
         # -- navigation -----------------------------------------------------
         self._nav_group = QButtonGroup(self)
@@ -439,14 +439,14 @@ class Sidebar(QFrame):
         self._layout.addWidget(self.status_pill)
         self._layout.addSpacing(4)
 
-        self.refresh_button = QPushButton(escape_mnemonic("Refresh"), self)
-        self.refresh_button.setToolTip("Read the mouse again (Ctrl+R or F5)")
+        self.refresh_button = QPushButton(escape_mnemonic("Обновить"), self)
+        self.refresh_button.setToolTip("Прочитать мышь заново (Ctrl+R или F5)")
         self.refresh_button.setIcon(glyph_icon("refresh"))
         self.refresh_button.setIconSize(QSize(16, 16))
         self.refresh_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self._layout.addWidget(self.refresh_button)
 
-        self.footer = make_label("Unofficial \u00b7 MIT licence", "dim")
+        self.footer = make_label("USB \u2022 36b7:fd13", "dim")
         self.footer.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         self._layout.addSpacing(4)
         self._layout.addWidget(self.footer)
@@ -499,7 +499,7 @@ class Sidebar(QFrame):
         self.version_chip.setVisible(show_text)
         self.footer.setVisible(show_text)
         self.status_pill.set_rail(progress < 0.42)
-        self.refresh_button.setText(escape_mnemonic("Refresh") if show_text else "")
+        self.refresh_button.setText(escape_mnemonic("Обновить") if show_text else "")
         self.refresh_button.setProperty("rail", not show_text)
         style = self.refresh_button.style()
         if style is not None:

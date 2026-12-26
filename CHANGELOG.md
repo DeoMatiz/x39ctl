@@ -8,6 +8,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- New start screen **Сенсор и DPI** (`page_sensor.py`): a live photo view of the mouse, five
+  DPI stage buttons, a logarithmic 50–32000 DPI slider with a spin box, Apply / Reset actions
+  and a placeholder for the upcoming polling-rate control. The full stage editor is one click
+  away behind **Раздельные X / Y…**.
+- `DeviceView`: top/side photo view of the X-39 PRO with clickable hotspots for all 20 buttons.
+  It is used on the new start screen and above the button table on the **Кнопки** page.
+- Animated GUI chrome: collapsible rail sidebar, custom-painted `PopupDropdown`, `ActionButton`
+  that morphs into a spinner and a success check mark, and sliding highlight grids.
+- The GUI is translated to Russian: navigation, Overview, DPI, Lighting, Macros & buttons,
+  Presets & backups, Settings, macro block dialogs, banners, tooltips and error messages.
 - GUI mouse render: a top-down `MouseView` of the X-39 PRO with all 20 button regions, live
   lighting glow, hover tooltips and click-through to the matching macro binding. It is the
   centrepiece of the Overview hero card and the live preview on the Lighting page.
@@ -34,6 +44,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- GUI palette refreshed to neutral dark surfaces (`#0D0F13` page, `#14171D` / `#171A21`
+  panels and cards) with a teal-mint accent (`#27D3A8`); the start window is 1280×820 and opens
+  on the new sensor screen.
 - New GUI palette: neutral graphite-gray surfaces (`#07080D` page, `#101118` / `#15161F`
   panels and cards) with warm off-white text (`#F4F0E8`) and a soft lavender accent
   (`#B7A4FF`) replacing the navy-blue theme. Painted mouse render, macro block list, Overview

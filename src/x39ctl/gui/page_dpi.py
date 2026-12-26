@@ -33,11 +33,11 @@ class DpiPage(QWidget):
         outer.setSpacing(16)
 
         header = PageHeader(
-            "DPI stages",
-            "Five onboard sensitivity presets. Select the radio button to choose which one is active.",
+            "Ступени DPI",
+            "Пять встроенных ступеней чувствительности. Радиокнопкой выберите активную.",
         )
         self.apply_button = make_action(
-            "Apply changes", tooltip="Write changed stages and verify them"
+            "Применить изменения", tooltip="Записать изменённые ступени и проверить их"
         )
         self.apply_button.clicked.connect(self._apply)
         header.add_action(self.apply_button)
@@ -52,8 +52,8 @@ class DpiPage(QWidget):
         note_layout.addWidget(dot, 0, Qt.AlignmentFlag.AlignTop)
         note_layout.addWidget(
             make_label(
-                "Stage numbers match the mouse (1-5); x39ctl converts to the firmware's 0-4 index "
-                "and never writes the out-of-range value 5.",
+                "Номера ступеней совпадают с мышью (1–5); x39ctl переводит их в индекс прошивки 0–4 "
+                "и никогда не записывает значение 5 вне диапазона.",
                 "muted",
                 wrap=True,
             ),
@@ -71,9 +71,9 @@ class DpiPage(QWidget):
 
         top = QHBoxLayout()
         top.setContentsMargins(0, 0, 0, 4)
-        top.addWidget(make_label("Sensitivity stages", "h3"))
+        top.addWidget(make_label("Ступени чувствительности", "h3"))
         top.addStretch(1)
-        self.profile_label = make_label("Waiting for device", "chip")
+        self.profile_label = make_label("Ожидание мыши", "chip")
         top.addWidget(self.profile_label)
         card_layout.addLayout(top)
 
@@ -88,7 +88,7 @@ class DpiPage(QWidget):
 
         footer = QHBoxLayout()
         footer.setContentsMargins(0, 6, 0, 0)
-        self.hint = make_label("No changes yet.", "dim", wrap=True)
+        self.hint = make_label("Изменений пока нет.", "dim", wrap=True)
         footer.addWidget(self.hint, 1)
         self.dirty_count = make_label("", "overline")
         footer.addWidget(self.dirty_count)
@@ -99,9 +99,9 @@ class DpiPage(QWidget):
         map_layout = QVBoxLayout(map_card)
         map_layout.setContentsMargins(20, 16, 20, 16)
         map_layout.setSpacing(6)
-        map_layout.addWidget(make_label("STAGE MAP", "overline"))
+        map_layout.addWidget(make_label("КАРТА СТУПЕНЕЙ", "overline"))
         map_layout.addWidget(
-            make_label("Sensitivity across the five stages of this profile.", "muted", wrap=True)
+            make_label("Чувствительность по пяти ступеням этого профиля.", "muted", wrap=True)
         )
         self.stage_bars = DpiBars()
         map_layout.addWidget(self.stage_bars)
@@ -111,8 +111,8 @@ class DpiPage(QWidget):
         map_layout.addWidget(Divider())
         map_layout.addWidget(
             make_label(
-                "Bars are scaled to the highest stage in this profile, so the shape of your "
-                "sensitivity curve is easy to read at a glance.",
+                "Столбцы масштабированы по максимальной ступени профиля, чтобы форма кривой "
+                "чувствительности читалась сразу.",
                 "dim",
                 wrap=True,
             )
@@ -121,7 +121,7 @@ class DpiPage(QWidget):
         outer.addLayout(body)
         outer.addStretch(1)
 
-        self._show_empty("Waiting for device")
+        self._show_empty("Ожидание мыши")
 
     # -- state -------------------------------------------------------------
     def apply_state(self, state: DeviceState) -> None:
@@ -130,7 +130,7 @@ class DpiPage(QWidget):
         self._profile = info.profile
         self._loaded = {}
         self._loaded_active = info.active_stage
-        self.profile_label.setText(f"Profile {info.profile + 1}")
+        self.profile_label.setText(f"Профиль {info.profile + 1}")
         for row, stage in zip(self._rows, info.stages, strict=False):
             values = (stage.x_dpi, stage.y_dpi, bool(stage.link))
             self._loaded[stage.stage] = values
@@ -140,11 +140,11 @@ class DpiPage(QWidget):
         current = info.stage(info.active_stage) if info.active_stage is not None else None
         if current is not None:
             self.map_hint.setText(
-                f"Stage {current.stage} is active at {current.x_dpi:,} DPI. "
-                "Pick another radio button and apply to switch."
+                f"Активна ступень {current.stage}: {current.x_dpi:,} DPI. "
+                "Выберите другую радиокнопку и нажмите «Применить», чтобы переключить."
             )
         else:
-            self.map_hint.setText("No active stage is reported by the mouse.")
+            self.map_hint.setText("Мышь не сообщает активную ступень.")
         self._refresh_highlights()
         self._refresh_statuses()
         self._update_buttons()
@@ -155,7 +155,7 @@ class DpiPage(QWidget):
         self._connected = True
         profile_changed = self._profile != info.profile
         self._profile = info.profile
-        self.profile_label.setText(f"Profile {info.profile + 1}")
+        self.profile_label.setText(f"Профиль {info.profile + 1}")
         selected = self._selected_active()
         follow_device = profile_changed or selected is None or selected == self._loaded_active
         target = info.active_stage if follow_device else selected
@@ -164,9 +164,7 @@ class DpiPage(QWidget):
             values = (stage.x_dpi, stage.y_dpi, bool(stage.link))
             loaded[stage.stage] = values
             previous = self._loaded.get(stage.stage)
-            keep_edits = (
-                not profile_changed and previous is not None and row.values() != previous
-            )
+            keep_edits = not profile_changed and previous is not None and row.values() != previous
             if not keep_edits:
                 row.load(values, selected=stage.stage == target)
             elif follow_device and row.radio.isChecked() != (stage.stage == target):
@@ -180,11 +178,11 @@ class DpiPage(QWidget):
         current = info.stage(info.active_stage) if info.active_stage is not None else None
         if current is not None:
             self.map_hint.setText(
-                f"Stage {current.stage} is active at {current.x_dpi:,} DPI. "
-                "Pick another radio button and apply to switch."
+                f"Активна ступень {current.stage}: {current.x_dpi:,} DPI. "
+                "Выберите другую радиокнопку и нажмите «Применить», чтобы переключить."
             )
         else:
-            self.map_hint.setText("No active stage is reported by the mouse.")
+            self.map_hint.setText("Мышь не сообщает активную ступень.")
         self._refresh_highlights()
         self._refresh_statuses()
         self._update_buttons()
@@ -192,7 +190,7 @@ class DpiPage(QWidget):
     def set_connected(self, connected: bool) -> None:
         self._connected = connected
         if not connected:
-            self._show_empty("Not connected")
+            self._show_empty("Нет подключения")
         self._update_buttons()
 
     def set_busy(self, busy: bool) -> None:
@@ -241,11 +239,11 @@ class DpiPage(QWidget):
         selected = self._selected_active()
         for stage, row in zip(range(1, 6), self._rows, strict=False):
             if stage in changes:
-                row.set_status("Modified", "warning")
+                row.set_status("Изменено", "warning")
             elif stage == selected:
-                row.set_status("Active" if stage == self._loaded_active else "Will activate", "accent")
+                row.set_status("Активна" if stage == self._loaded_active else "Станет активной", "accent")
             elif stage == self._loaded_active:
-                row.set_status("Active", "dim")
+                row.set_status("Активна", "dim")
             else:
                 row.set_status("")
 
@@ -257,18 +255,20 @@ class DpiPage(QWidget):
             self._selected_active() is not None and self._selected_active() != self._loaded_active
         )
         if not self._connected:
-            self.hint.setText("Connect the mouse to read its stages.")
+            self.hint.setText("Подключите мышь, чтобы прочитать ступени.")
             self.dirty_count.setText("")
         elif dirty:
             parts = []
             if count:
-                parts.append(f"{count} stage{'s' if count != 1 else ''} modified")
+                parts.append(f"Изменено ступеней: {count}")
             if active_changed:
-                parts.append("active stage changed")
-            self.hint.setText("Press Apply to write the changes. A backup is taken before each write.")
+                parts.append("активная ступень изменена")
+            self.hint.setText(
+                "Нажмите «Применить», чтобы записать изменения. Перед каждой записью создаётся резервная копия."
+            )
             self.dirty_count.setText(" · ".join(parts))
         else:
-            self.hint.setText("The editor matches the mouse. Every write is verified by reading it back.")
+            self.hint.setText("Редактор совпадает с мышью. Каждая запись проверяется обратным чтением.")
             self.dirty_count.setText("")
 
     # -- actions -----------------------------------------------------------
@@ -282,7 +282,7 @@ class DpiPage(QWidget):
 
         for stage, row in zip(range(1, 6), self._rows, strict=False):
             if stage in changes:
-                row.set_status("Writing...", "accent")
+                row.set_status("Запись…", "accent")
 
         def work(mouse: Mouse) -> DeviceState:
             for stage, (x_dpi, y_dpi, link) in changes.items():
@@ -291,14 +291,14 @@ class DpiPage(QWidget):
                 mouse.dpi.set_active_stage(selected, profile=profile)
             return read_state(mouse)
 
-        self.service.run(work, self._on_applied, label="Writing DPI stages...")
+        self.service.run(work, self._on_applied, label="Запись ступеней DPI…")
 
     def _on_applied(self, result: object) -> None:
         if not isinstance(result, DeviceState):
             return
         self.service.publish(result)
-        self.apply_button.flash_success("Applied")
-        self.message.emit("success", "DPI stages were written and verified.")
+        self.apply_button.flash_success("Готово")
+        self.message.emit("success", "Ступени DPI записаны и проверены.")
 
     # -- empty state -------------------------------------------------------
     def _show_empty(self, caption: str) -> None:
@@ -307,12 +307,12 @@ class DpiPage(QWidget):
         self._loaded_active = None
         self.profile_label.setText(caption)
         self.stage_bars.set_data(None, None)
-        self.map_hint.setText("Connect the mouse to see the sensitivity map.")
+        self.map_hint.setText("Подключите мышь, чтобы увидеть карту чувствительности.")
         for row in self._rows:
             row.set_empty()
             row.set_active_highlight(False)
             row.set_status("")
             row.set_editable(False)
-        self.hint.setText("Connect the mouse to read its stages.")
+        self.hint.setText("Подключите мышь, чтобы прочитать ступени.")
         self.dirty_count.setText("")
         self._update_buttons()

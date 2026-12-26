@@ -81,6 +81,7 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 ignore = ["E501"]
+allowed-confusables = ["О", "б", "с", "а", "е", "о", "р", "х", "у", "У", "В", "С", "К", "Р", "А", "Е", "Н", "Т", "М", "З", "г", "–", "−"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["x39ctl"]

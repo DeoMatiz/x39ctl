@@ -196,7 +196,7 @@ class DeviceService(QObject):
 
     def refresh(self) -> None:
         """Read the current device state in the background."""
-        self.run(read_state, self._deliver_state, label="Reading mouse…", critical=True)
+        self.run(read_state, self._deliver_state, label="Чтение мыши…", critical=True)
 
     def poll(self) -> bool:
         """Start a silent background poll if nothing else is in flight.

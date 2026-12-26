@@ -193,7 +193,7 @@ class ActionButton(QPushButton):
         self._spin_timer.stop()
         self._expand_to_idle()
 
-    def flash_success(self, text: str = "Applied") -> None:
+    def flash_success(self, text: str = "Готово") -> None:
         """Morph into a mint check mark, then widen back to the base label."""
         self._hold_timer.stop()
         self._ring_timer.stop()
@@ -284,7 +284,9 @@ class ActionButton(QPushButton):
         animation.setDuration(ms)
         animation.setEasingCurve(easing)
         animation.valueChanged.connect(lambda value: step(float(value)))
-        animation.finished.connect(lambda: self._effect_anims.remove(animation) if animation in self._effect_anims else None)
+        animation.finished.connect(
+            lambda: self._effect_anims.remove(animation) if animation in self._effect_anims else None
+        )
         self._effect_anims.append(animation)
         animation.start()
 
@@ -518,7 +520,9 @@ class ActionButton(QPushButton):
             focus_color.setAlphaF(0.85)
             painter.setPen(QPen(focus_color, 1.6))
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRoundedRect(rect.adjusted(2.4, 2.4, -2.4, -2.4), max(2.0, radius - 2.4), max(2.0, radius - 2.4))
+            painter.drawRoundedRect(
+                rect.adjusted(2.4, 2.4, -2.4, -2.4), max(2.0, radius - 2.4), max(2.0, radius - 2.4)
+            )
         painter.restore()
         painter.end()
 
@@ -790,7 +794,7 @@ class StatusPill(QFrame):
         layout.setSpacing(9)
         self.dot = QLabel()
         self.dot.setFixedSize(10, 10)
-        self.text = make_label("Connecting...", "muted")
+        self.text = make_label("Подключение…", "muted")
         self.text.setStyleSheet("font-size: 12px; font-weight: 700;")
         layout.addWidget(self.dot)
         layout.addWidget(self.text, 1)
@@ -914,7 +918,7 @@ class InfoBanner(QFrame):
         self.icon = BannerIcon()
         self.message = make_label("", "muted", wrap=True)
         self.message.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.close_button = make_button("Dismiss", variant="ghost")
+        self.close_button = make_button("Скрыть", variant="ghost")
         self.close_button.clicked.connect(self.dismiss)
 
         layout.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignTop)
@@ -981,7 +985,7 @@ class StatTile(Card):
         self.eyebrow = make_label(eyebrow.upper(), "eyebrow")
         self.value = make_label("-", "stat")
         self.value.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        self.caption = make_label("Waiting for device", "dim")
+        self.caption = make_label("Ожидание мыши", "dim")
         self.caption.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         layout.addWidget(self.eyebrow)
         layout.addWidget(self.value)
@@ -1025,12 +1029,12 @@ class ProfileChip(QPushButton):
         self._refresh()
 
     def _refresh(self) -> None:
-        self.setText(f"Profile {self.profile + 1}")
+        self.setText(f"Профиль {self.profile + 1}")
         self.setIcon(color_dot_icon(self._color))
         self.setProperty("onboard", "true" if self._active else "false")
         hex_color = "#{:02X}{:02X}{:02X}".format(*self._color)
-        suffix = " · onboard active" if self._active else ""
-        self.setToolTip(f"Profile {self.profile + 1}: {self._effect} ({hex_color}){suffix}")
+        suffix = " · активен на мыши" if self._active else ""
+        self.setToolTip(f"Профиль {self.profile + 1}: {self._effect} ({hex_color}){suffix}")
 
 
 class SwatchRow(QWidget):
@@ -1112,7 +1116,7 @@ class LevelSlider(QWidget):
             self.value_label.setText(f"{value} / 9")
             self.value_label.setStyleSheet("")
         else:
-            self.value_label.setText("Not used")
+            self.value_label.setText("Не используется")
             self.value_label.setStyleSheet(f"color: {theme.DIM};")
 
     def value(self) -> int:

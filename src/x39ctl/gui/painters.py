@@ -196,10 +196,10 @@ class DpiBars(QWidget):
             self._hover = index
             if 0 <= index < len(self._stages):
                 stage = self._stages[index]
-                link = "linked X/Y" if stage.link else f"X {stage.x_dpi:,} · Y {stage.y_dpi:,}"
+                link = "связаны X/Y" if stage.link else f"X {stage.x_dpi:,} · Y {stage.y_dpi:,}"
                 self.setToolTip(
-                    f"Stage {stage.stage} · {stage.x_dpi:,} DPI\n{link}\nClick the radio button "
-                    "on the DPI tab to make this stage active."
+                    f"Ступень {stage.stage} · {stage.x_dpi:,} DPI\n{link}\nНажмите радиокнопку "
+                    "на вкладке DPI, чтобы сделать ступень активной."
                 )
             else:
                 self.setToolTip("")
@@ -219,7 +219,7 @@ class DpiBars(QWidget):
         rect = self.rect()
         if not self._stages:
             painter.setPen(QColor(theme.DIM))
-            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "No DPI data — connect the mouse")
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "Нет данных DPI — подключите мышь")
             painter.end()
             return
 
@@ -248,9 +248,7 @@ class DpiBars(QWidget):
                 background.setAlpha(24 if active else 9)
                 painter.setPen(QPen(QColor(183, 164, 255, 56 if active else 18), 1))
                 painter.setBrush(background)
-                painter.drawRoundedRect(
-                    QRectF(0, y + 1, rect.width(), row_height - 4), 9, 9
-                )
+                painter.drawRoundedRect(QRectF(0, y + 1, rect.width(), row_height - 4), 9, 9)
 
             badge = QRectF(2, y + row_height / 2 - 10, 22, 20)
             painter.setPen(Qt.PenStyle.NoPen)
@@ -492,15 +490,15 @@ def effective_light(
 
 #: Friendly names shown when hovering a button on the mouse render.
 BUTTON_NAMES: dict[str, str] = {
-    "main:1": "Left click",
-    "main:2": "Right click",
-    "main:3": "Wheel click",
-    "main:4": "Fire key",
+    "main:1": "Левый клик",
+    "main:2": "Правый клик",
+    "main:3": "Клик колесом",
+    "main:4": "Кнопка Fire",
     "main:5": "DPI +",
-    "main:6": "DPI -",
-    **{f"side:{n}": f"Side key {label}" for n, label in enumerate(_SIDE_LABELS, start=1)},
-    "extra:1": "Scroll Up (wheel)",
-    "extra:2": "Scroll Down (wheel)",
+    "main:6": "DPI −",
+    **{f"side:{n}": f"Боковая кнопка {label}" for n, label in enumerate(_SIDE_LABELS, start=1)},
+    "extra:1": "Прокрутка вверх (колесо)",
+    "extra:2": "Прокрутка вниз (колесо)",
 }
 
 
@@ -616,9 +614,7 @@ class MouseView(QWidget):
         }
         for index in range(12):
             column, row = index % 3, index // 3
-            regions[f"side:{index + 1}"] = QRectF(
-                26 + column * 21, 114 + row * 41, 18, 36
-            )
+            regions[f"side:{index + 1}"] = QRectF(26 + column * 21, 114 + row * 41, 18, 36)
         return regions
 
     def _transform(self) -> tuple[float, float, float]:
@@ -725,9 +721,7 @@ class MouseView(QWidget):
         painter.setBrush(QBrush(gradient))
         painter.drawEllipse(QPointF(150, 184), 134, 150)
 
-    def _paint_body(
-        self, painter: QPainter, body: QPainterPath, light: QColor, factor: float
-    ) -> None:
+    def _paint_body(self, painter: QPainter, body: QPainterPath, light: QColor, factor: float) -> None:
         gradient = QLinearGradient(QPointF(96, 10), QPointF(204, 272))
         gradient.setColorAt(0.0, QColor("#262733"))
         gradient.setColorAt(0.5, QColor("#1B1C26"))
@@ -840,9 +834,7 @@ class MouseView(QWidget):
         font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.6)
         painter.setFont(font)
         painter.setPen(QColor(theme.DIM))
-        painter.drawText(
-            QRectF(24, 100, 68, 12), Qt.AlignmentFlag.AlignCenter, "SIDE KEYS"
-        )
+        painter.drawText(QRectF(24, 100, 68, 12), Qt.AlignmentFlag.AlignCenter, "SIDE KEYS")
 
         for index in range(12):
             token = f"side:{index + 1}"
@@ -865,7 +857,7 @@ class MouseView(QWidget):
             painter.setBrush(QColor(theme.ACCENT))
         elif hovered:
             painter.setPen(QPen(QColor(theme.ACCENT), 1.2))
-            painter.setBrush(QColor("#2A2840"))
+            painter.setBrush(QColor("#153A32"))
         else:
             painter.setPen(QPen(QColor("#30313F"), 1.0))
             painter.setBrush(QColor("#171822"))
@@ -905,9 +897,7 @@ class MouseView(QWidget):
                 painter.setPen(QPen(QColor(theme.ACCENT_HOVER), 1.2))
                 painter.setBrush(QColor(theme.ACCENT))
             else:
-                painter.setPen(
-                    QPen(QColor(theme.ACCENT) if hovered else QColor("#30313F"), 1.0)
-                )
+                painter.setPen(QPen(QColor(theme.ACCENT) if hovered else QColor("#30313F"), 1.0))
                 painter.setBrush(QColor("#1D1C2A" if hovered else "#171822"))
             painter.drawRoundedRect(rect, 7, 7)
 
@@ -971,9 +961,7 @@ class MouseView(QWidget):
         font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 1.1)
         painter.setFont(font)
         painter.setPen(QColor(theme.DIM))
-        painter.drawText(
-            QRectF(90, 288, 120, 12), Qt.AlignmentFlag.AlignCenter, "X-39 PRO"
-        )
+        painter.drawText(QRectF(90, 288, 120, 12), Qt.AlignmentFlag.AlignCenter, "X-39 PRO")
 
         chip = QRectF(112, 300, 76, 16)
         fill = QColor(theme.ACCENT)

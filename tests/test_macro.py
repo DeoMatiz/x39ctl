@@ -149,9 +149,7 @@ def test_serialize_without_explicit_delay_gets_default_delay() -> None:
 
 def test_factory_slot_with_auto_delays_round_trips() -> None:
     # Factory slot 3 from the live backup: 4 events, 10 ms, 1 event, 10 ms.
-    raw = bytes.fromhex(
-        "84 00 50 00 32 00 01 02 00 00 96 00 06 01 00 01 02 01 06 01 00"
-    )
+    raw = bytes.fromhex("84 00 50 00 32 00 01 02 00 00 96 00 06 01 00 01 02 01 06 01 00")
     payload = raw + bytes(MACRO_PAYLOAD_SIZE - len(raw))
     parsed = MacroBlock.parse(payload)
     assert [event.hex for event in parsed.events] == [
@@ -213,7 +211,13 @@ def test_mace_round_trips_verbatim() -> None:
 
 
 def test_trailing_delay_is_preserved_in_raw_mode() -> None:
-    events = [MacroEvent(4, 0x04, 0), MacroEvent(6, 25, 0), MacroEvent(1, 1, 0), MacroEvent(1, 1, 1), MacroEvent(6, 1, 0)]
+    events = [
+        MacroEvent(4, 0x04, 0),
+        MacroEvent(6, 25, 0),
+        MacroEvent(1, 1, 0),
+        MacroEvent(1, 1, 1),
+        MacroEvent(6, 1, 0),
+    ]
     payload = serialize_macro_events(events)
     parsed = MacroBlock.parse(payload)
     assert parsed.events == tuple(events)

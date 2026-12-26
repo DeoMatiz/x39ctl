@@ -36,10 +36,10 @@ _DPI_NAME = re.compile(r"^dpi_p([0-4])_.*\.bin$")
 
 def _kind(path: Path) -> str:
     if _DPI_NAME.match(path.name):
-        return "DPI block"
+        return "Блок DPI"
     if path.name.startswith("led_"):
-        return "LED records"
-    return "Full preset"
+        return "Записи LED"
+    return "Полный пресет"
 
 
 def _mtime(path: Path) -> float:
@@ -52,10 +52,10 @@ def _mtime(path: Path) -> float:
 
 def _human_size(size: int) -> str:
     if size < 1024:
-        return f"{size} B"
+        return f"{size} Б"
     if size < 1024 * 1024:
-        return f"{size / 1024:.1f} KB"
-    return f"{size / (1024 * 1024):.1f} MB"
+        return f"{size / 1024:.1f} КБ"
+    return f"{size / (1024 * 1024):.1f} МБ"
 
 
 class PresetsPage(QWidget):
@@ -81,12 +81,12 @@ class PresetsPage(QWidget):
         outer.setSpacing(16)
 
         header = PageHeader(
-            "Presets & backups",
-            "A preset stores DPI and lighting for all five profiles. Every write also leaves an automatic backup.",
+            "Пресеты и резервные копии",
+            "Пресет хранит DPI и подсветку всех пяти профилей. Каждая запись также оставляет автоматическую резервную копию.",
         )
-        self.folder_button = make_button("Open folder", variant="ghost", tooltip=str(self._backup_dir))
+        self.folder_button = make_button("Открыть папку", variant="ghost", tooltip=str(self._backup_dir))
         self.save_button = make_button(
-            "Save preset...", variant="primary", tooltip="Capture all profiles to a JSON file"
+            "Сохранить пресет…", variant="primary", tooltip="Снять все профили в JSON-файл"
         )
         self.folder_button.clicked.connect(self.open_folder)
         self.save_button.clicked.connect(self.save_to_file)
@@ -101,17 +101,17 @@ class PresetsPage(QWidget):
         text = QVBoxLayout()
         text.setContentsMargins(0, 0, 0, 0)
         text.setSpacing(3)
-        text.addWidget(make_label("Capture the current mouse", "h3"))
+        text.addWidget(make_label("Снять текущее состояние мыши", "h3"))
         text.addWidget(
             make_label(
-                "The snapshot includes the active profile, all five DPI stages and the lighting of every profile.",
+                "Снимок включает активный профиль, все пять ступеней DPI и подсветку каждого профиля.",
                 "dim",
                 wrap=True,
             )
         )
         create_layout.addLayout(text, 1)
         self.quick_backup = make_button(
-            "Save to backup folder", tooltip="Write a timestamped preset without opening a dialog"
+            "Сохранить в папку копий", tooltip="Записать пресет с меткой времени без диалога"
         )
         self.quick_backup.clicked.connect(self.backup_everything)
         create_layout.addWidget(self.quick_backup)
@@ -124,18 +124,18 @@ class PresetsPage(QWidget):
 
         list_header = QHBoxLayout()
         list_header.setContentsMargins(0, 0, 0, 0)
-        list_header.addWidget(make_label("Backup folder", "h3"))
+        list_header.addWidget(make_label("Папка резервных копий", "h3"))
         list_header.addSpacing(8)
         self.folder_label = make_label(str(self._backup_dir), "dim")
         self.folder_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         list_header.addWidget(self.folder_label, 1)
-        self.refresh_button = make_button("Refresh list", variant="ghost")
+        self.refresh_button = make_button("Обновить список", variant="ghost")
         self.refresh_button.clicked.connect(self.reload)
         list_header.addWidget(self.refresh_button)
         list_layout.addLayout(list_header)
 
         self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["FILE", "KIND", "SIZE", "MODIFIED"])
+        self.table.setHorizontalHeaderLabels(["ФАЙЛ", "ТИП", "РАЗМЕР", "ИЗМЕНЁН"])
         self.table.verticalHeader().setVisible(False)
         self.table.setAlternatingRowColors(True)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -156,10 +156,10 @@ class PresetsPage(QWidget):
         empty_layout = QVBoxLayout(self.empty_state)
         empty_layout.setContentsMargins(18, 16, 18, 16)
         empty_layout.setSpacing(4)
-        self.empty_title = make_label("No backups yet", "h3")
+        self.empty_title = make_label("Резервных копий пока нет", "h3")
         empty_layout.addWidget(self.empty_title)
         self.empty_label = make_label(
-            "Use Save preset, Save to backup folder or any Apply action in the other tabs.",
+            "Используйте «Сохранить пресет», «Сохранить в папку копий» или любое действие «Применить» на других вкладках.",
             "dim",
             wrap=True,
         )
@@ -169,12 +169,12 @@ class PresetsPage(QWidget):
         actions = QHBoxLayout()
         actions.setContentsMargins(0, 2, 0, 0)
         self.restore_button = make_button(
-            "Restore selected", variant="danger", tooltip="Write this backup back to the mouse"
+            "Восстановить выбранное", variant="danger", tooltip="Записать эту копию обратно в мышь"
         )
         self.restore_button.clicked.connect(self._restore)
         actions.addWidget(self.restore_button)
         actions.addStretch(1)
-        actions.addWidget(make_label("Restoring overwrites the matching profiles.", "dim"))
+        actions.addWidget(make_label("Восстановление перезаписывает соответствующие профили.", "dim"))
         list_layout.addLayout(actions)
         outer.addWidget(list_card)
         outer.addStretch(1)
@@ -241,7 +241,9 @@ class PresetsPage(QWidget):
         if not self._connected or self._busy:
             return
         default = str(Path.home() / "x39-pro-preset.json")
-        filename, _filter = QFileDialog.getSaveFileName(self, "Save preset", default, "JSON preset (*.json)")
+        filename, _filter = QFileDialog.getSaveFileName(
+            self, "Сохранить пресет", default, "JSON-пресет (*.json)"
+        )
         if not filename:
             return
         target = Path(filename)
@@ -252,7 +254,7 @@ class PresetsPage(QWidget):
             preset = snapshot_preset(mouse)
             return save_preset(preset, target)
 
-        self.service.run(work, self._on_saved, label="Saving preset...")
+        self.service.run(work, self._on_saved, label="Сохранение пресета…")
 
     def backup_everything(self) -> None:
         """Capture all profiles into the backup folder (also used by Overview)."""
@@ -263,12 +265,12 @@ class PresetsPage(QWidget):
         def work(mouse: Mouse) -> Path:
             return store.save_preset(snapshot_preset(mouse))
 
-        self.service.run(work, self._on_saved, label="Backing up all profiles...")
+        self.service.run(work, self._on_saved, label="Резервное копирование всех профилей…")
 
     def _on_saved(self, result: object) -> None:
         self.reload()
         path = result if isinstance(result, Path) else None
-        text = f"Preset saved to {path.name}." if path is not None else "Preset saved."
+        text = f"Пресет сохранён в {path.name}." if path is not None else "Пресет сохранён."
         self.message.emit("success", text)
 
     # -- restoring ---------------------------------------------------------
@@ -284,8 +286,8 @@ class PresetsPage(QWidget):
         if confirm:
             answer = QMessageBox.question(
                 self,
-                "Restore backup",
-                f"Restore this backup and overwrite the matching profiles?\n\n{path.name}",
+                "Восстановление копии",
+                f"Восстановить эту копию и перезаписать соответствующие профили?\n\n{path.name}",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             )
@@ -295,21 +297,21 @@ class PresetsPage(QWidget):
 
         def work(mouse: Mouse) -> DeviceState:
             match = _DPI_NAME.match(path.name)
-            if kind == "DPI block" and match is not None:
+            if kind == "Блок DPI" and match is not None:
                 mouse.dpi.restore(path.read_bytes(), profile=int(match.group(1)))
-            elif kind == "LED records":
+            elif kind == "Записи LED":
                 mouse.led.restore(path=path)
             else:
                 apply_preset(mouse, load_preset(path))
             return read_state(mouse)
 
-        self.service.run(work, self._on_restored, label=f"Restoring {path.name}...")
+        self.service.run(work, self._on_restored, label=f"Восстановление {path.name}…")
 
     def _on_restored(self, result: object) -> None:
         self.reload()
         if isinstance(result, DeviceState):
             self.service.publish(result)
-        self.message.emit("success", "Backup restored and verified.")
+        self.message.emit("success", "Резервная копия восстановлена и проверена.")
 
     # -- misc --------------------------------------------------------------
     def open_folder(self) -> None:

@@ -45,12 +45,10 @@ from PySide6.QtWidgets import (
 
 from ..macro import MacroEvent
 from ..macro_blocks import (
-    HID_KEY_NAMES,
     KEY_UP_MAP,
     MAX_DELAY_MS,
     MAX_MOVE_PX,
     MIN_MOVE_PX,
-    MOUSE_BUTTONS,
     MOUSE_UP_MAP,
     classify_event,
     delay_event,
@@ -65,6 +63,7 @@ from ..macro_blocks import (
     signed_byte,
 )
 from . import theme
+from .formatting import block_title_ru, hid_key_items, mouse_button_items
 from .painters import animations_enabled
 from .widgets import Card, Divider, make_button, make_label
 
@@ -79,28 +78,28 @@ CATEGORY_COLORS: dict[str, str] = {
 
 #: Human titles for the block kinds.
 KIND_TITLES: dict[str, str] = {
-    "mouse": "mouse button",
-    "key": "keyboard key",
-    "move": "mouse move",
-    "delay": "delay",
-    "raw": "raw event",
+    "mouse": "кнопка мыши",
+    "key": "клавиша клавиатуры",
+    "move": "движение курсора",
+    "delay": "задержка",
+    "raw": "сырое событие",
 }
 
 _KIND_SUBTITLES: dict[str, str] = {
     "mouse": (
-        "Send a mouse button action. Choose Click to emit down and up together, or "
-        "Hold down / Release to combine the button with keyboard keys and movement."
+        "Действие кнопки мыши. «Клик» отправляет нажатие и отпускание вместе, а "
+        "«Только нажать» / «Только отпустить» позволяют сочетать кнопку с клавишами и движением."
     ),
     "key": (
-        "Send an ordinary keyboard key (USB HID usage). Mix it freely with mouse buttons, "
-        "mouse movement and delays."
+        "Обычная клавиша клавиатуры (USB HID usage). Сочетается с кнопками мыши, "
+        "движением курсора и задержками в любом порядке."
     ),
     "move": (
-        "Move the cursor relative to its current position. Each axis is a signed distance "
-        "from -128 to 127 px; positive X goes right, positive Y goes down."
+        "Перемещение курсора относительно текущей позиции. Каждая ось — знаковое расстояние "
+        "от -128 до 127 px; положительный X — вправо, положительный Y — вниз."
     ),
-    "delay": "Wait before the next block. The mouse stores delays in 10 ms steps (Map 6).",
-    "raw": "Edit the raw 3-byte event MAP:LO:HI when the block type is not recognised.",
+    "delay": "Ожидание перед следующим блоком. Мышь хранит задержки с шагом 10 мс (Map 6).",
+    "raw": "Правка сырого события из 3 байт MAP:LO:HI, если тип блока не распознан.",
 }
 
 _MONO_FAMILIES = ["Cascadia Mono", "Consolas", "SF Mono", "DejaVu Sans Mono", "monospace"]
@@ -233,9 +232,7 @@ class MacroBlockDelegate(QStyledItemDelegate):
         if isinstance(parent, QWidget):
             parent.update()
 
-    def sizeHint(
-        self, option: QStyleOptionViewItem, index: QModelIndex | QPersistentModelIndex
-    ) -> QSize:
+    def sizeHint(self, option: QStyleOptionViewItem, index: QModelIndex | QPersistentModelIndex) -> QSize:
         return QSize(220, 48)
 
     def paint(
@@ -260,7 +257,7 @@ class MacroBlockDelegate(QStyledItemDelegate):
         if selected:
             background, border, border_width = theme.CARD_ACTIVE, theme.ACCENT, 1.3
         elif hovered:
-            background, border, border_width = theme.CARD_HOVER, "#383A4A", 1.0
+            background, border, border_width = theme.CARD_HOVER, "#3A4150", 1.0
         else:
             background, border, border_width = theme.SURFACE, theme.BORDER_SOFT, 1.0
         if not enabled:
@@ -307,7 +304,7 @@ class MacroBlockDelegate(QStyledItemDelegate):
         metrics = QFontMetricsF(title)
         left = tile.right() + 12.0
         title_width = max(10.0, right - hex_width - 14.0 - left)
-        elided = metrics.elidedText(info.title, Qt.TextElideMode.ElideRight, title_width)
+        elided = metrics.elidedText(block_title_ru(event), Qt.TextElideMode.ElideRight, title_width)
         painter.setFont(title)
         painter.setPen(QColor(theme.TEXT if enabled else "#6A6873"))
         painter.drawText(
@@ -344,7 +341,8 @@ class MacroBlockList(QListWidget):
         self.setMinimumHeight(164)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setToolTip(
-            "Double-click a block to edit it. Drag blocks or press Ctrl+Up / Ctrl+Down to reorder them."
+            "Двойной клик по блоку — изменить. Перетаскивайте блоки или используйте "
+            "Ctrl+Up / Ctrl+Down для изменения порядка."
         )
         self.itemDoubleClicked.connect(self._on_double_clicked)
 
@@ -365,14 +363,11 @@ class MacroBlockList(QListWidget):
         try:
             self.clear()
             for event in events:
-                info = classify_event(event)
                 item = QListWidgetItem()
-                item.setData(
-                    Qt.ItemDataRole.UserRole, (event.map, event.data_lo, event.data_hi)
-                )
+                item.setData(Qt.ItemDataRole.UserRole, (event.map, event.data_lo, event.data_hi))
                 item.setToolTip(
-                    f"{info.title}\nRaw event {event.map}:{event.data_lo}:{event.data_hi}"
-                    " · double-click to edit"
+                    f"{block_title_ru(event)}\nСырое событие {event.map}:{event.data_lo}:{event.data_hi}"
+                    " · двойной клик — изменить"
                 )
                 item.setFlags(
                     Qt.ItemFlag.ItemIsSelectable
@@ -464,7 +459,7 @@ class MacroBlockList(QListWidget):
         painter.drawText(
             rect,
             int(Qt.AlignmentFlag.AlignCenter),
-            "No blocks yet.\nAdd a mouse button, keyboard key, mouse move or delay above.",
+            "Блоков пока нет.\nДобавьте кнопку мыши, клавишу, движение или задержку выше.",
         )
         painter.end()
 
@@ -492,16 +487,16 @@ class BlockDialog(QDialog):
         self.kind = kind
         self.source_event = event
         self._events: list[MacroEvent] = []
-        verb = "Edit" if event is not None else "Add"
-        self.setWindowTitle(f"{verb} {KIND_TITLES[kind]}")
+        verb = "Изменить" if event is not None else "Добавить"
+        self.setWindowTitle(f"{verb}: {KIND_TITLES[kind]}")
         self.setModal(True)
         self.setMinimumWidth(470)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 22, 24, 20)
         layout.setSpacing(12)
-        layout.addWidget(make_label("MACRO BLOCK", "overline"))
-        layout.addWidget(make_label(f"{verb} {KIND_TITLES[kind]}", "h2"))
+        layout.addWidget(make_label("БЛОК МАКРОСА", "overline"))
+        layout.addWidget(make_label(f"{verb}: {KIND_TITLES[kind]}", "h2"))
         layout.addWidget(make_label(_KIND_SUBTITLES[kind], "muted", wrap=True))
         layout.addWidget(Divider())
 
@@ -528,7 +523,7 @@ class BlockDialog(QDialog):
         preview_layout = QVBoxLayout(preview_card)
         preview_layout.setContentsMargins(13, 10, 13, 10)
         preview_layout.setSpacing(4)
-        preview_layout.addWidget(make_label("PREVIEW", "eyebrow"))
+        preview_layout.addWidget(make_label("ПРЕДПРОСМОТР", "eyebrow"))
         self.preview_label = make_label("", "muted", wrap=True)
         preview_layout.addWidget(self.preview_label)
         layout.addWidget(preview_card)
@@ -536,9 +531,9 @@ class BlockDialog(QDialog):
         buttons = QHBoxLayout()
         buttons.setContentsMargins(0, 0, 0, 0)
         buttons.setSpacing(8)
-        self.cancel_button = make_button("Cancel", variant="ghost", parent=self)
+        self.cancel_button = make_button("Отмена", variant="ghost", parent=self)
         self.ok_button = make_button(
-            "Add block" if event is None else "Save block", variant="primary", parent=self
+            "Добавить блок" if event is None else "Сохранить блок", variant="primary", parent=self
         )
         self.ok_button.setDefault(True)
         self.ok_button.setAutoDefault(True)
@@ -562,56 +557,54 @@ class BlockDialog(QDialog):
         combo = QComboBox(self)
         combo.setMaxVisibleItems(16)
         if kind == "mouse":
-            form.addWidget(make_label("BUTTON", "eyebrow"), 0, 0)
-            for code, name in MOUSE_BUTTONS:
-                combo.addItem(f"{name} button", code)
+            form.addWidget(make_label("КНОПКА", "eyebrow"), 0, 0)
+            for code, name in mouse_button_items():
+                combo.addItem(name, code)
             if event is not None and combo.findData(event.data_lo) < 0:
-                combo.addItem(f"Button 0x{event.data_lo:02X}", event.data_lo)
+                combo.addItem(f"Кнопка 0x{event.data_lo:02X}", event.data_lo)
             if event is not None:
                 combo.setCurrentIndex(max(0, combo.findData(event.data_lo)))
-            combo.setToolTip("Mouse button this block sends")
+            combo.setToolTip("Кнопка мыши, которую отправляет этот блок")
         else:
-            form.addWidget(make_label("KEY", "eyebrow"), 0, 0)
-            for usage, name in HID_KEY_NAMES.items():
+            form.addWidget(make_label("КЛАВИША", "eyebrow"), 0, 0)
+            for usage, name in hid_key_items():
                 combo.addItem(name, usage)
-                combo.setItemData(
-                    combo.count() - 1, f"HID usage 0x{usage:02X}", Qt.ItemDataRole.ToolTipRole
-                )
+                combo.setItemData(combo.count() - 1, f"HID usage 0x{usage:02X}", Qt.ItemDataRole.ToolTipRole)
             if event is not None and combo.findData(event.data_lo) < 0:
                 combo.addItem(f"Usage 0x{event.data_lo:02X}", event.data_lo)
             if event is not None:
                 combo.setCurrentIndex(max(0, combo.findData(event.data_lo)))
-            combo.setToolTip("Keyboard key (USB HID usage) this block sends")
+            combo.setToolTip("Клавиша клавиатуры (USB HID usage), которую отправляет этот блок")
         combo.setMinimumContentsLength(20)
         combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.target_combo = combo
         form.addWidget(combo, 0, 1)
 
-        form.addWidget(make_label("ACTION", "eyebrow"), 1, 0)
+        form.addWidget(make_label("ДЕЙСТВИЕ", "eyebrow"), 1, 0)
         action = QComboBox(self)
-        action.addItem("Click \u00b7 down, hold, up", "click")
-        action.addItem("Hold down only", "down")
-        action.addItem("Release (up) only", "up")
+        action.addItem("Клик \u00b7 нажать, пауза, отпустить", "click")
+        action.addItem("Только нажать", "down")
+        action.addItem("Только отпустить", "up")
         if event is not None:
             up_map = MOUSE_UP_MAP if kind == "mouse" else KEY_UP_MAP
             action.setCurrentIndex(2 if event.map == up_map else 1)
         action.setToolTip(
-            "Click sends down and up together; Hold down / Release lets this button stay "
-            "pressed while keys, moves or delays run."
+            "Клик отправляет нажатие и отпускание вместе; «Только нажать» и «Только отпустить» "
+            "позволяют держать кнопку, пока выполняются клавиши, движение или задержки."
         )
         self.action_combo = action
         form.addWidget(action, 1, 1)
 
-        form.addWidget(make_label("HOLD", "eyebrow"), 2, 0)
+        form.addWidget(make_label("УДЕРЖАНИЕ", "eyebrow"), 2, 0)
         hold = QSpinBox(self)
         hold.setRange(0, 10000)
         hold.setSingleStep(10)
-        hold.setSuffix(" ms")
-        hold.setSpecialValueText("No pause")
+        hold.setSuffix(" мс")
+        hold.setSpecialValueText("Без паузы")
         hold.setAccelerated(True)
         hold.setKeyboardTracking(False)
         hold.setValue(0)
-        hold.setToolTip("Extra pause between down and up for Click (rounded to 10 ms steps)")
+        hold.setToolTip("Дополнительная пауза между нажатием и отпусканием для клика (шаг 10 мс)")
         self.hold_spin = hold
         form.addWidget(hold, 2, 1)
         form.setColumnStretch(1, 1)
@@ -638,7 +631,7 @@ class BlockDialog(QDialog):
         x_spin.setValue(dx)
         x_spin.setAccelerated(True)
         x_spin.setKeyboardTracking(False)
-        x_spin.setToolTip("Horizontal distance: negative moves left, positive moves right")
+        x_spin.setToolTip("По горизонтали: отрицательное — влево, положительное — вправо")
         x_spin.setMinimumWidth(118)
         self.x_spin = x_spin
         form.addWidget(x_spin, 0, 1)
@@ -651,27 +644,25 @@ class BlockDialog(QDialog):
         y_spin.setValue(dy)
         y_spin.setAccelerated(True)
         y_spin.setKeyboardTracking(False)
-        y_spin.setToolTip("Vertical distance: negative moves up, positive moves down")
+        y_spin.setToolTip("По вертикали: отрицательное — вверх, положительное — вниз")
         y_spin.setMinimumWidth(118)
         self.y_spin = y_spin
         form.addWidget(y_spin, 0, 3)
         form.setColumnStretch(1, 1)
         form.setColumnStretch(3, 1)
 
-        form.addWidget(make_label("DIRECTION", "eyebrow"), 1, 0)
+        form.addWidget(make_label("НАПРАВЛЕНИЕ", "eyebrow"), 1, 0)
         directions = QHBoxLayout()
         directions.setContentsMargins(0, 0, 0, 0)
         directions.setSpacing(6)
         for label, x_value, y_value, tip in (
-            ("\u2190 Left", -20, 0, "Set X to -20 px"),
-            ("\u2192 Right", 20, 0, "Set X to +20 px"),
-            ("\u2191 Up", 0, -20, "Set Y to -20 px"),
-            ("\u2193 Down", 0, 20, "Set Y to +20 px"),
+            ("\u2190 Влево", -20, 0, "Задать X = -20 px"),
+            ("\u2192 Вправо", 20, 0, "Задать X = +20 px"),
+            ("\u2191 Вверх", 0, -20, "Задать Y = -20 px"),
+            ("\u2193 Вниз", 0, 20, "Задать Y = +20 px"),
         ):
-            button = make_button(label, tooltip=f"{tip}, then fine-tune with the spin boxes", parent=self)
-            button.clicked.connect(
-                lambda _checked=False, xv=x_value, yv=y_value: self._set_move(xv, yv)
-            )
+            button = make_button(label, tooltip=f"{tip}, затем уточните значение спинбоксами", parent=self)
+            button.clicked.connect(lambda _checked=False, xv=x_value, yv=y_value: self._set_move(xv, yv))
             directions.addWidget(button)
         directions.addStretch(1)
         form.addLayout(directions, 1, 1, 1, 3)
@@ -687,26 +678,26 @@ class BlockDialog(QDialog):
         form.setHorizontalSpacing(12)
         form.setVerticalSpacing(10)
 
-        form.addWidget(make_label("WAIT", "eyebrow"), 0, 0)
+        form.addWidget(make_label("ОЖИДАНИЕ", "eyebrow"), 0, 0)
         spin = QSpinBox(self)
         spin.setRange(0, MAX_DELAY_MS)
         spin.setSingleStep(10)
-        spin.setSuffix(" ms")
+        spin.setSuffix(" мс")
         spin.setValue(ms)
         spin.setAccelerated(True)
         spin.setKeyboardTracking(False)
         spin.setMinimumWidth(140)
-        spin.setToolTip("Delay before the next block; the mouse stores it in 10 ms steps")
+        spin.setToolTip("Задержка перед следующим блоком; мышь хранит её с шагом 10 мс")
         self.ms_spin = spin
         form.addWidget(spin, 0, 1)
         form.setColumnStretch(1, 1)
 
-        form.addWidget(make_label("QUICK", "eyebrow"), 1, 0)
+        form.addWidget(make_label("БЫСТРО", "eyebrow"), 1, 0)
         presets = QHBoxLayout()
         presets.setContentsMargins(0, 0, 0, 0)
         presets.setSpacing(6)
         for value in (10, 50, 100, 250, 500):
-            chip = make_button(f"{value} ms", tooltip=f"Set the wait to {value} ms", parent=self)
+            chip = make_button(f"{value} мс", tooltip=f"Задать ожидание {value} мс", parent=self)
             chip.setProperty("chip", True)
             chip.clicked.connect(lambda _checked=False, preset=value: self._set_delay(preset))
             presets.addWidget(chip)
@@ -723,14 +714,14 @@ class BlockDialog(QDialog):
         form.setHorizontalSpacing(10)
         form.setVerticalSpacing(6)
         spins: list[QSpinBox] = []
-        for column, (label, value) in enumerate(zip(("MAP", "DATA L", "DATA H"), values, strict=True)):
+        for column, (label, value) in enumerate(zip(("MAP", "LO", "HI"), values, strict=True)):
             form.addWidget(make_label(label, "eyebrow"), 0, column)
             spin = QSpinBox(self)
             spin.setRange(0, 255)
             spin.setValue(value)
             spin.setAlignment(Qt.AlignmentFlag.AlignCenter)
             spin.setKeyboardTracking(False)
-            spin.setToolTip(f"{label} byte (0..255)")
+            spin.setToolTip(f"Байт {label} (0..255)")
             form.addWidget(spin, 1, column)
             form.setColumnStretch(column, 1)
             spins.append(spin)
@@ -793,7 +784,7 @@ class BlockDialog(QDialog):
         try:
             events = self.events()
         except ValueError as exc:
-            self.preview_label.setText(f"Cannot add this block: {exc}")
+            self.preview_label.setText(f"Не удалось добавить блок: {exc}")
             return
         self._events = events
         self.accept()
@@ -804,25 +795,26 @@ class BlockDialog(QDialog):
         try:
             events = self.events()
         except (ValueError, AssertionError) as exc:
-            self.preview_label.setText(f"Cannot add this block: {exc}")
+            self.preview_label.setText(f"Не удалось добавить блок: {exc}")
             return
-        titles = " \u2192 ".join(classify_event(item).title for item in events)
+        titles = " \u2192 ".join(block_title_ru(item) for item in events)
         if self.kind == "delay" and self.ms_spin is not None:
             requested = int(self.ms_spin.value())
             stored = events[0].delay_ms or 0
-            text = f"Delay {stored} ms  \u00b7  stored as Map 6, {delay_units(requested)} \u00d7 10 ms"
+            text = f"Задержка {stored} мс  \u00b7  хранится как Map 6, {delay_units(requested)} \u00d7 10 мс"
             if requested != stored:
-                text += f" (rounded from {requested} ms)"
+                text += f" (округлено с {requested} мс)"
             self.preview_label.setText(text)
         elif self.kind == "move":
             assert self.x_spin is not None and self.y_spin is not None
             dx, dy = int(self.x_spin.value()), int(self.y_spin.value())
             raw = events[0]
             self.preview_label.setText(
-                f"X {dx:+d} px, Y {dy:+d} px  \u00b7  raw event "
-                f"{raw.map}:{raw.data_lo}:{raw.data_hi}"
+                f"X {dx:+d} px, Y {dy:+d} px  \u00b7  сырое событие {raw.map}:{raw.data_lo}:{raw.data_hi}"
             )
         elif self.kind == "raw":
-            self.preview_label.setText(f"{titles}  \u00b7  raw {events[0].map}:{events[0].data_lo}:{events[0].data_hi}")
+            self.preview_label.setText(
+                f"{titles}  \u00b7  сырое {events[0].map}:{events[0].data_lo}:{events[0].data_hi}"
+            )
         else:
             self.preview_label.setText(titles)

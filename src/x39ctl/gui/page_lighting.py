@@ -75,13 +75,11 @@ class LightingPage(QWidget):
         outer.setSpacing(16)
 
         header = PageHeader(
-            "Lighting",
-            "Each onboard profile keeps its own effect, colour and speed. Pick a profile, tune it, then apply.",
+            "Подсветка",
+            "У каждого встроенного профиля свои эффект, цвет и скорость. Выберите профиль, настройте и примените.",
         )
-        self.revert_button = make_button("Revert", tooltip="Discard edits for this profile")
-        self.apply_button = make_action(
-            "Apply lighting", tooltip="Write the effect and verify it"
-        )
+        self.revert_button = make_button("Отменить", tooltip="Отменить правки этого профиля")
+        self.apply_button = make_action("Применить подсветку", tooltip="Записать эффект и проверить его")
         self.revert_button.clicked.connect(self._revert)
         self.apply_button.clicked.connect(self._apply)
         header.add_action(self.revert_button)
@@ -132,7 +130,7 @@ class LightingPage(QWidget):
         description_row.setContentsMargins(0, 2, 0, 0)
         description_row.setSpacing(10)
         self.effect_description = make_label("", "muted", wrap=True)
-        self.effect_tag = make_label("EXPERIMENTAL", "tag-exp")
+        self.effect_tag = make_label("ЭКСПЕРИМЕНТАЛЬНО", "tag-exp")
         description_row.addWidget(self.effect_description, 1)
         description_row.addWidget(self.effect_tag, 0, Qt.AlignmentFlag.AlignTop)
         effect_layout.addLayout(description_row)
@@ -145,17 +143,17 @@ class LightingPage(QWidget):
         tune_layout = QVBoxLayout(tune_card)
         tune_layout.setContentsMargins(20, 16, 20, 18)
         tune_layout.setSpacing(12)
-        tune_layout.addWidget(make_label("Colour & intensity", "h3"))
+        tune_layout.addWidget(make_label("Цвет и яркость", "h3"))
 
         color_row = QHBoxLayout()
         color_row.setContentsMargins(0, 0, 0, 0)
         color_row.setSpacing(8)
-        color_row.addWidget(make_label("COLOUR", "eyebrow"))
+        color_row.addWidget(make_label("ЦВЕТ", "eyebrow"))
         self.color_edit = QLineEdit(theme.PALETTE[5])
         self.color_edit.setMaxLength(7)
         self.color_edit.setFixedWidth(112)
-        self.color_edit.setToolTip("Hex colour, for example #FF6600")
-        self.choose_button = make_button("Choose...", variant="ghost")
+        self.color_edit.setToolTip("Цвет в формате HEX, например #FF6600")
+        self.choose_button = make_button("Выбрать…", variant="ghost")
         color_row.addWidget(self.color_edit)
         color_row.addWidget(self.choose_button)
         color_row.addStretch(1)
@@ -167,8 +165,8 @@ class LightingPage(QWidget):
         self.swatches = SwatchRow()
         tune_layout.addWidget(self.swatches)
 
-        self.brightness = LevelSlider("Brightness")
-        self.speed = LevelSlider("Effect speed")
+        self.brightness = LevelSlider("Яркость")
+        self.speed = LevelSlider("Скорость эффекта")
         tune_layout.addWidget(self.brightness)
         tune_layout.addWidget(self.speed)
         tune_layout.addStretch(1)
@@ -176,11 +174,11 @@ class LightingPage(QWidget):
         tune_hint = QHBoxLayout()
         tune_hint.setContentsMargins(0, 0, 0, 0)
         tune_hint.setSpacing(10)
-        tune_hint.addWidget(make_label("TIP", "overline"), 0, Qt.AlignmentFlag.AlignTop)
+        tune_hint.addWidget(make_label("СОВЕТ", "overline"), 0, Qt.AlignmentFlag.AlignTop)
         tune_hint.addWidget(
             make_label(
-                "Colour, brightness and speed are stored per profile. Your edits are kept "
-                "when you switch profiles above, so you can tune several before applying.",
+                "Цвет, яркость и скорость хранятся отдельно для каждого профиля. Правки сохраняются "
+                "при переключении профилей выше, поэтому можно настроить несколько и применить сразу.",
                 "dim",
                 wrap=True,
             ),
@@ -193,7 +191,7 @@ class LightingPage(QWidget):
         preview_layout = QVBoxLayout(preview_card)
         preview_layout.setContentsMargins(20, 16, 20, 18)
         preview_layout.setSpacing(8)
-        preview_layout.addWidget(make_label("LIVE PREVIEW", "overline"))
+        preview_layout.addWidget(make_label("ПРЕДПРОСМОТР", "overline"))
         self.preview_mouse = MouseView(interactive=False)
         self.preview_mouse.setFixedHeight(248)
         preview_layout.addWidget(self.preview_mouse)
@@ -224,7 +222,7 @@ class LightingPage(QWidget):
         self._state = state
         self._drafts.clear()
         active = state.active_profile
-        self.active_hint.setText(f"Active onboard profile: {active + 1}")
+        self.active_hint.setText(f"Активный профиль мыши: {active + 1}")
         for index, chip in enumerate(self._chips):
             led_state = state.led.states[index]
             chip.set_info(led_state.color, effect_name(led_state), active=index == active)
@@ -241,7 +239,7 @@ class LightingPage(QWidget):
         old_device = self._device_draft(self._profile) if self._state is not None else None
         self._state = state
         active = state.active_profile
-        self.active_hint.setText(f"Active onboard profile: {active + 1}")
+        self.active_hint.setText(f"Активный профиль мыши: {active + 1}")
         for index, chip in enumerate(self._chips):
             led_state = state.led.states[index]
             chip.set_info(led_state.color, effect_name(led_state), active=index == active)
@@ -336,7 +334,7 @@ class LightingPage(QWidget):
         self.color_edit.style().polish(self.color_edit)
         self.color_hint.setVisible(not valid)
         self.color_hint.setText(
-            "Use #RRGGBB, for example #B7A4FF or #FF6600." if not valid else ""
+            "Используйте формат #RRGGBB, например #B7A4FF или #FF6600." if not valid else ""
         )
         if not valid or self._loading:
             return
@@ -353,7 +351,7 @@ class LightingPage(QWidget):
     def _choose_color(self) -> None:
         draft = self._draft() or self._ensure_draft()
         current = QColor(draft.color)
-        chosen = QColorDialog.getColor(current, self, "Pick a lighting colour")
+        chosen = QColorDialog.getColor(current, self, "Выбор цвета подсветки")
         if chosen.isValid():
             self.color_edit.setText(chosen.name().upper())
 
@@ -383,8 +381,8 @@ class LightingPage(QWidget):
                 self.brightness.set_value(draft.brightness)
         else:
             self.brightness.set_value(9)
-        self.brightness.set_available(uses_brightness, "This effect always runs at full brightness.")
-        self.speed.set_available(uses_speed, "This effect has a fixed speed.")
+        self.brightness.set_available(uses_brightness, "Этот эффект всегда работает на полной яркости.")
+        self.speed.set_available(uses_speed, "У этого эффекта фиксированная скорость.")
         self.effect_description.setText(mode_description(self._mode_key))
         self.effect_tag.setVisible(is_experimental(self._mode_key))
 
@@ -405,17 +403,17 @@ class LightingPage(QWidget):
         self.preview_mouse.set_lighting(color, self._mode_key, brightness, speed, enabled=enabled)
         self.preview_mouse.set_profile(self._profile + 1)
         self.preview_name.setText(
-            mode_name(self._mode_key) if self._mode_key is not None else "Unknown effect"
+            mode_name(self._mode_key) if self._mode_key is not None else "Неизвестный эффект"
         )
         self.preview_hex.setText(color_to_hex(color))
-        bits = [f"profile {self._profile + 1}"]
+        bits = [f"профиль {self._profile + 1}"]
         if uses_brightness:
-            bits.append(f"brightness {brightness}/9")
+            bits.append(f"яркость {brightness}/9")
         if uses_speed:
-            bits.append(f"speed {speed}/9")
+            bits.append(f"скорость {speed}/9")
         if not uses_color:
-            bits.append("colour ignored")
-        self.preview_detail.setText(", ".join(bits).capitalize())
+            bits.append("цвет не используется")
+        self.preview_detail.setText(", ".join(bits))
 
     def _draft_dirty(self) -> bool:
         draft = self._draft()
@@ -473,15 +471,15 @@ class LightingPage(QWidget):
             mouse.led.set(mode=mode, color=color, brightness=brightness, speed=speed, profile=profile)
             return read_state(mouse)
 
-        self.service.run(work, self._on_applied, label=f"Writing profile {profile + 1} lighting...")
+        self.service.run(work, self._on_applied, label=f"Запись подсветки профиля {profile + 1}…")
 
     def _on_applied(self, result: object) -> None:
         self._drafts.pop(self._profile, None)
         if not isinstance(result, DeviceState):
             return
         self.service.publish(result)
-        self.apply_button.flash_success("Applied")
-        self.message.emit("success", "Lighting was written and verified.")
+        self.apply_button.flash_success("Готово")
+        self.message.emit("success", "Подсветка записана и проверена.")
 
     def _revert(self) -> None:
         self._drafts.pop(self._profile, None)
@@ -492,7 +490,7 @@ class LightingPage(QWidget):
         self._state = None
         self._mode_key = None
         self._drafts.clear()
-        self.active_hint.setText("No device")
+        self.active_hint.setText("Нет устройства")
         for chip in self._chips:
             chip.set_info(theme.EMPTY_RGB, "unavailable", active=False)
             chip.setEnabled(False)
@@ -500,11 +498,11 @@ class LightingPage(QWidget):
             button.setChecked(False)
             button.setEnabled(False)
         self._set_editor_enabled(False)
-        self.effect_description.setText("Connect the mouse to read its lighting.")
+        self.effect_description.setText("Подключите мышь, чтобы прочитать подсветку.")
         self.effect_tag.hide()
         self.preview_mouse.set_lighting((0, 0, 0), None, 0, 0, enabled=False)
         self.preview_mouse.set_profile(self._profile + 1)
-        self.preview_name.setText("Lighting unavailable")
+        self.preview_name.setText("Подсветка недоступна")
         self.preview_hex.setText("#------")
-        self.preview_detail.setText("No device")
+        self.preview_detail.setText("Нет устройства")
         self._update_buttons()

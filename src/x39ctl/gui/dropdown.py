@@ -39,7 +39,7 @@ from .painters import animations_enabled
 
 FIELD_HEIGHT = 36
 FIELD_RADIUS = 10.0
-FIELD_HOVER_BORDER = "#383A4A"
+FIELD_HOVER_BORDER = "#3A4150"
 
 POPUP_MARGIN = 14
 PANEL_RADIUS = 16.0
@@ -67,9 +67,7 @@ class _DropdownPopup(QWidget):
     def __init__(self, owner: PopupDropdown) -> None:
         super().__init__(
             owner,
-            Qt.WindowType.Popup
-            | Qt.WindowType.FramelessWindowHint
-            | Qt.WindowType.NoDropShadowWindowHint,
+            Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint | Qt.WindowType.NoDropShadowWindowHint,
         )
         self.owner = owner
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
@@ -260,9 +258,7 @@ class _DropdownPopup(QWidget):
                 painter.setOpacity(panel_alpha * slide_progress)
                 painter.setPen(QPen(QColor(theme.BORDER), 1.0))
                 painter.setBrush(QColor(theme.CARD_HOVER))
-                painter.drawRoundedRect(
-                    row.adjusted(0.5, 0.5, -0.5, -0.5), ROW_RADIUS, ROW_RADIUS
-                )
+                painter.drawRoundedRect(row.adjusted(0.5, 0.5, -0.5, -0.5), ROW_RADIUS, ROW_RADIUS)
                 painter.restore()
 
             base_font = QFont(self.font())

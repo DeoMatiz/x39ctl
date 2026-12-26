@@ -75,7 +75,7 @@ class DpiStageRow(QFrame):
         layout.setSpacing(10)
 
         self.radio = QRadioButton(self)
-        self.radio.setToolTip(f"Make stage {stage} the active DPI stage")
+        self.radio.setToolTip(f"Сделать ступень {stage} активной")
         self.radio.setCursor(Qt.CursorShape.PointingHandCursor)
 
         self.badge = QLabel(str(stage))
@@ -84,12 +84,12 @@ class DpiStageRow(QFrame):
         self.badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         self.x_spin = DpiSpinBox()
-        self.x_spin.setToolTip(f"Stage {stage} X sensitivity")
-        self.link_check = QCheckBox("Link")
-        self.link_check.setToolTip("Keep X and Y DPI equal")
+        self.x_spin.setToolTip(f"Чувствительность X ступени {stage}")
+        self.link_check = QCheckBox("Связать")
+        self.link_check.setToolTip("Держать X и Y одинаковыми")
         self.link_check.setCursor(Qt.CursorShape.PointingHandCursor)
         self.y_spin = DpiSpinBox()
-        self.y_spin.setToolTip(f"Stage {stage} Y sensitivity")
+        self.y_spin.setToolTip(f"Чувствительность Y ступени {stage}")
         self.status = make_label("", "dim")
         self.status.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.status.setMinimumWidth(104)

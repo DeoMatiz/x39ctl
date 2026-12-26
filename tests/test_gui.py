@@ -18,8 +18,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QColor, QKeyEvent
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from conftest import FakeTransport
@@ -118,16 +119,16 @@ def test_window_refreshes_against_fake_device(make_window, qapp: QApplication) -
     window, service, _transport = make_window()
     assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
 
-    assert window.status_pill.text.text() == "Connected"
-    assert window.busy_label.text() == "Ready"
+    assert window.status_pill.text.text() == "Подключено"
+    assert window.busy_label.text() == "Готово"
     assert window.progress.isVisible() is False
 
     overview = window.overview
-    assert overview.tile_profile.value.text() == "Profile 1"
+    assert overview.tile_profile.value.text() == "Профиль 1"
     assert overview.tile_dpi.value.text() == "800"
-    assert overview.tile_light.value.text() == "Breathing"
-    assert overview.tile_connection.value.text() == "Connected"
-    assert overview._rows[0]["effect"].text() == "Breathing"
+    assert overview.tile_light.value.text() == "Дыхание"
+    assert overview.tile_connection.value.text() == "Подключено"
+    assert overview._rows[0]["effect"].text() == "Дыхание"
 
     dpi_page = window.dpi_page
     assert dpi_page._loaded_active == 4
@@ -143,7 +144,7 @@ def test_window_refreshes_against_fake_device(make_window, qapp: QApplication) -
     about = window.about_page
     assert about._fields["product"].text() == "Fake X-39 PRO"
     assert about._fields["ids"].text() == "0x36B7 / 0xFD13"
-    assert about._fields["profile"].text() == "1 of 5"
+    assert about._fields["profile"].text() == "1 из 5"
     assert about._fields["interface"].text() == "fake"
 
     assert window.presets_page.save_button.isEnabled() is True
@@ -153,9 +154,9 @@ def test_window_refreshes_against_fake_device(make_window, qapp: QApplication) -
 def test_navigation_switches_pages(make_window) -> None:
     window, _service, _transport = make_window(auto_refresh=False)
 
-    assert window._nav_buttons[3].text() == "Macros && buttons"
-    assert window._nav_buttons[4].text() == "Presets && backups"
-    assert window._nav_buttons[5].text() == "Settings && about"
+    assert window._nav_buttons[3].text() == "Кнопки"
+    assert window._nav_buttons[4].text() == "Профили"
+    assert window._nav_buttons[5].text() == "Настройки"
 
     window.navigate(2)
     assert window.stack.currentIndex() == 2
@@ -204,8 +205,8 @@ def test_navigation_shortcuts_and_sidebar_refresh(make_window, monkeypatch) -> N
 
     # The about page documents the shortcuts.
     rows = window.about_page.shortcut_rows
-    assert ("Ctrl+R / F5", "Read the mouse again") in rows
-    assert ("Ctrl+S", "Save & assign the macro on the Macros & buttons page") in rows
+    assert ("Ctrl+R / F5", "Прочитать мышь заново") in rows
+    assert ("Ctrl+S", "Сохранить и назначить макрос на странице «Кнопки»") in rows
 
 
 def test_ctrl_s_saves_macro_only_on_macros_page(make_window, qapp: QApplication) -> None:
@@ -278,11 +279,13 @@ def test_background_poll_updates_live_state(make_window, qapp: QApplication) -> 
     transport.memory[PROFILE_ADDRESSES[2] + 2] = 0  # external switch to stage 1
     assert wait_until(
         qapp,
-        lambda: service.last_state is not None
-        and service.last_state.active_profile == 2
-        and service.last_state.dpi.active_stage == 1,
+        lambda: (
+            service.last_state is not None
+            and service.last_state.active_profile == 2
+            and service.last_state.dpi.active_stage == 1
+        ),
     )
-    assert window.overview.tile_profile.value.text() == "Profile 3"
+    assert window.overview.tile_profile.value.text() == "Профиль 3"
     assert window.overview.tile_dpi.value.text() == "200"
     assert window.dpi_page._profile == 2
     assert window.dpi_page._rows[0].radio.isChecked()
@@ -303,7 +306,7 @@ def test_background_poll_preserves_unsaved_edits(make_window, qapp: QApplication
     assert wait_until(qapp, lambda: dpi._loaded_active == 2)
     assert dpi._rows[0].x_spin.value() == 1000
     assert dpi._is_dirty()
-    assert dpi._rows[0].status.text() == "Modified"
+    assert dpi._rows[0].status.text() == "Изменено"
     assert dpi._rows[1].radio.isChecked()
     assert lighting._draft() is not None
     assert lighting.brightness.value() == 9
@@ -320,7 +323,7 @@ def test_background_poll_is_silent(make_window, qapp: QApplication) -> None:
     assert wait_until(qapp, lambda: window.dpi_page._loaded_active == 2)
     assert busy_events == []
     assert window._busy is False
-    assert window.busy_label.text() == "Ready"
+    assert window.busy_label.text() == "Готово"
 
 
 def test_poll_skips_while_busy_or_hidden(make_window, monkeypatch) -> None:
@@ -410,8 +413,8 @@ def test_background_poll_reconnects_and_clears_banner(make_window, qapp: QApplic
 
     online["value"] = True
     assert wait_until(qapp, lambda: window._connected and service.last_state is not None)
-    assert window.status_pill.text.text() == "Connected"
-    assert window.overview.tile_profile.value.text() == "Profile 1"
+    assert window.status_pill.text.text() == "Подключено"
+    assert window.overview.tile_profile.value.text() == "Профиль 1"
     assert window.banner.isVisible() is False
 
 
@@ -423,7 +426,7 @@ def test_dpi_stage_selection_writes_zero_based_index(make_window, qapp: QApplica
 
     page._rows[4].radio.click()
     assert page.apply_button.isEnabled()
-    assert page._rows[4].status.text() == "Will activate"
+    assert page._rows[4].status.text() == "Станет активной"
 
     page.apply_button.click()
     assert wait_until(
@@ -439,9 +442,9 @@ def test_dpi_stage_selection_writes_zero_based_index(make_window, qapp: QApplica
     assert all(packet[2] <= 4 for packet in writes)
     assert page._loaded_active == 5
     assert page._rows[4].radio.isChecked()
-    assert page._rows[4].status.text() == "Active"
+    assert page._rows[4].status.text() == "Активна"
     assert page._rows[3].status.text() == ""
-    assert page.apply_button.text() == "\u2713 Applied"
+    assert page.apply_button.text() == "\u2713 Готово"
     assert page.apply_button.isEnabled() is False
     assert window.banner.kind == "success"
 
@@ -454,8 +457,8 @@ def test_dpi_edit_and_apply(make_window, qapp: QApplication) -> None:
     page._rows[0].x_spin.setValue(1200)
     assert page._rows[0].values() == (1200, 1200, True)
     assert page.apply_button.isEnabled()
-    assert page._rows[0].status.text() == "Modified"
-    assert page.dirty_count.text() == "1 stage modified"
+    assert page._rows[0].status.text() == "Изменено"
+    assert page.dirty_count.text() == "Изменено ступеней: 1"
     assert page.dirty_count.property("role") == "overline"
 
     page.apply_button.click()
@@ -509,7 +512,7 @@ def test_lighting_edit_apply_and_drafts(make_window, qapp: QApplication) -> None
     assert page._mode_key == 2
     assert page.brightness.slider.isEnabled() is False
     assert page.speed.slider.isEnabled() is False
-    assert page.brightness.value_label.text() == "Not used"
+    assert page.brightness.value_label.text() == "Не используется"
     assert page.apply_button.isEnabled()
 
     page._effect_buttons[0].click()
@@ -552,7 +555,7 @@ def test_lighting_edit_apply_and_drafts(make_window, qapp: QApplication) -> None
     assert service.last_state.led.states[0].speed == 4
     assert page._draft() is None
     assert window.banner.kind == "success"
-    assert window.banner.message.text() == "Lighting was written and verified."
+    assert window.banner.message.text() == "Подсветка записана и проверена."
 
 
 def test_backups_save_and_restore(make_window, qapp: QApplication) -> None:
@@ -565,7 +568,7 @@ def test_backups_save_and_restore(make_window, qapp: QApplication) -> None:
     path = page._paths[0]
     assert path.name.startswith("preset_")
     assert path.is_file()
-    assert page.table.item(0, 1).text() == "Full preset"
+    assert page.table.item(0, 1).text() == "Полный пресет"
     assert page.save_button.isEnabled()
 
     block = PROFILE_ADDRESSES[0] + 2
@@ -625,10 +628,10 @@ def test_dry_run_toggle_reconnects(make_window, qapp: QApplication) -> None:
     checkbox.setChecked(True)
     assert service.dry_run is True
     assert window.banner.kind == "warning"
-    assert "Dry-run mode is on" in window.banner.message.text()
+    assert "Включён режим dry-run" in window.banner.message.text()
     assert wait_until(qapp, lambda: window._connected and not window._busy and len(calls) == 2)
     assert transport.dry_run is True
-    assert window.status_pill.text.text() == "Connected"
+    assert window.status_pill.text.text() == "Подключено"
     assert window.banner.kind == "warning"
     assert window.banner.isVisible()
 
@@ -637,7 +640,7 @@ def test_dry_run_toggle_reconnects(make_window, qapp: QApplication) -> None:
     assert window.banner.kind == "info"
     assert wait_until(qapp, lambda: window._connected and not window._busy and len(calls) == 3)
     assert transport.dry_run is False
-    assert window.status_pill.text.text() == "Connected"
+    assert window.status_pill.text.text() == "Подключено"
 
 
 def test_offline_error_banner(make_window, qapp: QApplication) -> None:
@@ -653,12 +656,12 @@ def test_offline_error_banner(make_window, qapp: QApplication) -> None:
         lambda: not window._busy and window.banner.kind == "error" and window.banner.isVisible(),
     )
 
-    assert window.status_pill.text.text() == "Offline"
-    assert window.busy_label.text() == "Waiting for device"
+    assert window.status_pill.text.text() == "Отключено"
+    assert window.busy_label.text() == "Ожидание мыши"
     text = window.banner.message.text()
     assert "X-39 PRO not found" in text
     assert "Check that the mouse is connected" in text
-    assert window.overview.tile_connection.value.text() == "Offline"
+    assert window.overview.tile_connection.value.text() == "Не в сети"
     assert window.refresh_button.isEnabled() is True
 
     window.banner.close_button.click()
@@ -700,46 +703,46 @@ def test_macros_page_lists_buttons_and_assignments(make_window, qapp: QApplicati
     assert wait_until(qapp, lambda: window._connected and not window._busy and service.last_state is not None)
     page = window.macros_page
     assert page.button_table.rowCount() == 20
-    assert page.button_table.horizontalHeaderItem(1).text() == "Currently does"
-    assert page.button_table.item(0, 0).text() == "Main 1"
-    assert page.button_table.item(0, 0).toolTip() == "Main 1 \u00b7 left click"
-    assert page.button_table.item(0, 1).text() == "left click"
-    assert page.button_table.item(3, 0).text() == "Main 4"
-    assert page.button_table.item(3, 1).text() == "Fire key"
-    assert page.button_table.item(4, 0).text() == "Main 5"
+    assert page.button_table.horizontalHeaderItem(1).text() == "Сейчас делает"
+    assert page.button_table.item(0, 0).text() == "Основная 1"
+    assert page.button_table.item(0, 0).toolTip() == "Основная 1 \u00b7 левый клик"
+    assert page.button_table.item(0, 1).text() == "левый клик"
+    assert page.button_table.item(3, 0).text() == "Основная 4"
+    assert page.button_table.item(3, 1).text() == "кнопка Fire"
+    assert page.button_table.item(4, 0).text() == "Основная 5"
     assert page.button_table.item(4, 1).text() == "DPI +"
-    assert page.button_table.item(5, 0).text() == "Main 6"
-    assert page.button_table.item(18, 0).text() == "Extra 1"
-    assert page.button_table.item(18, 0).toolTip() == "Extra 1 \u00b7 Scroll Up (wheel)"
-    assert page.button_table.item(19, 0).text() == "Extra 2"
-    assert page.button_table.item(19, 0).toolTip() == "Extra 2 \u00b7 Scroll Down (wheel)"
-    assert page.save_button.text() == "Save && assign"
+    assert page.button_table.item(5, 0).text() == "Основная 6"
+    assert page.button_table.item(18, 0).text() == "Доп. 1"
+    assert page.button_table.item(18, 0).toolTip() == "Доп. 1 \u00b7 прокрутка вверх (колесо)"
+    assert page.button_table.item(19, 0).text() == "Доп. 2"
+    assert page.button_table.item(19, 0).toolTip() == "Доп. 2 \u00b7 прокрутка вниз (колесо)"
+    assert page.save_button.text() == "Сохранить и назначить"
     page.save_button.flash_success()
-    assert page.save_button.text() == "\u2713 Applied"
+    assert page.save_button.text() == "\u2713 Готово"
     page.save_button.reset_feedback()
-    assert page.save_button.text() == "Save && assign"
+    assert page.save_button.text() == "Сохранить и назначить"
     assert page.selected_button == "main:1"
     assert page.selected_slot is None
-    assert page.button_title.text() == "Main 1 \u00b7 left click"
-    assert page.editor_state.text() == "No macro yet"
+    assert page.button_title.text() == "Основная 1 \u00b7 левый клик"
+    assert page.editor_state.text() == "Макроса пока нет"
     assert page.editor_state.property("kind") == "neutral"
     assert page.editor_state.property("role") == "status-tag"
     assert page.save_button.isEnabled() is False
     assert page.unbind_button.isEnabled() is False
-    assert page.binding_status.text() == "Profile 1 \u00b7 main 1: left click"
+    assert page.binding_status.text() == "Профиль 1 \u00b7 основная 1: левый клик"
     assert page.left_warning.isHidden() is False
 
     page.button_table.setCurrentCell(3, 0)
     assert page.selected_button == "main:4"
-    assert page.button_title.text() == "Main 4 \u00b7 Fire key"
-    assert page.binding_status.text() == "Profile 1 \u00b7 main 4: Fire key"
+    assert page.button_title.text() == "Основная 4 \u00b7 кнопка Fire"
+    assert page.binding_status.text() == "Профиль 1 \u00b7 основная 4: кнопка Fire"
     assert page.left_warning.isHidden() is True
     assert page.editor.toPlainText() == ""
 
     assert page.select_button("s5") is True
     assert page.selected_button == "side:5"
     assert page.button_table.currentRow() == 10
-    assert page.binding_status.text() == "Profile 1 \u00b7 side 5: key 5"
+    assert page.binding_status.text() == "Профиль 1 \u00b7 боковая 5: клавиша 5"
     assert page.left_warning.isHidden() is True
     assert page.select_button("nope") is False
 
@@ -752,7 +755,7 @@ def test_macros_page_save_and_restore_assigns_button(make_window, qapp: QApplica
     page.select_button("main:4")
     page.editor.setPlainText("1:1:0\n1:1:1")
     assert page._dirty is True
-    assert page.editor_state.text() == "New \u00b7 2 events"
+    assert page.editor_state.text() == "Новый \u00b7 2 события"
     assert page.editor_state.property("kind") == "accent"
     assert page.save_button.isEnabled() is True
     page.save_button.click()
@@ -770,19 +773,24 @@ def test_macros_page_save_and_restore_assigns_button(make_window, qapp: QApplica
     main4_entry = PROFILE_ADDRESSES[0] + BUTTON_TABLE_OFFSET + 4 * 3
     assert bytes(transport.memory[main4_entry : main4_entry + 4]) == bytes((0x91, 0, 1, 0))
     assert window.banner.kind == "success"
-    assert "main 4: macro saved and assigned (2 events, repeat \u00d71)" in window.banner.message.text()
+    assert (
+        "основная 4: макрос сохранён и назначен (2 события, повтор \u00d71)" in window.banner.message.text()
+    )
     assert page._dirty is False
     assert page.selected_slot == 1
-    assert page.editor_state.text() == "2 events"
+    assert page.editor_state.text() == "2 события"
     assert page.editor_state.property("kind") == "success"
-    assert page.save_button.text() == "\u2713 Saved && assigned"
+    assert page.save_button.text() == "\u2713 Сохранено"
     page.save_button.reset_feedback()
-    assert page.save_button.text() == "Save && assign"
-    assert page.binding_status.text() == "Profile 1 \u00b7 main 4: Macro \u00b7 2 events \u00b7 cell 1 of 20"
-    assert page.button_table.item(3, 1).text() == "Macro \u00b7 2 events"
-    assert page.button_table.item(3, 1).toolTip() == "Macro in cell 1 of 20 - repeat \u00d71"
+    assert page.save_button.text() == "Сохранить и назначить"
+    assert (
+        page.binding_status.text()
+        == "Профиль 1 \u00b7 основная 4: Макрос \u00b7 2 события \u00b7 ячейка 1 из 20"
+    )
+    assert page.button_table.item(3, 1).text() == "Макрос \u00b7 2 события"
+    assert page.button_table.item(3, 1).toolTip() == "Макрос в ячейке 1 из 20 \u2014 повтор \u00d71"
     assert page.button_table.item(3, 1).font().bold() is True
-    assert page.button_table.item(0, 1).toolTip() == "Factory function"
+    assert page.button_table.item(0, 1).toolTip() == "Заводская функция"
     assert page.button_table.item(0, 1).font().bold() is False
     assert page.button_table.item(0, 1).data(Qt.ItemDataRole.ForegroundRole) is None
     assert page.save_button.isEnabled() is False
@@ -791,7 +799,7 @@ def test_macros_page_save_and_restore_assigns_button(make_window, qapp: QApplica
     # Changing only the repeat count can be saved without touching the blocks.
     page.loops_spin.setValue(2)
     assert page.save_button.isEnabled() is True
-    assert page.editor_state.text() == "Unsaved \u00b7 2 events"
+    assert page.editor_state.text() == "Не сохранено \u00b7 2 события"
     assert page.editor_state.property("kind") == "warning"
     page.save_button.click()
     assert wait_until(
@@ -804,7 +812,7 @@ def test_macros_page_save_and_restore_assigns_button(make_window, qapp: QApplica
     )
     assert bytes(transport.memory[main4_entry : main4_entry + 4]) == bytes((0x91, 0, 2, 0))
     assert page.binding_status.text() == (
-        "Profile 1 \u00b7 main 4: Macro \u00b7 2 events \u00b7 repeat \u00d72 \u00b7 cell 1 of 20"
+        "Профиль 1 \u00b7 основная 4: Макрос \u00b7 2 события \u00b7 повтор \u00d72 \u00b7 ячейка 1 из 20"
     )
 
     # A second button gets the next free cell instead of overwriting the first macro.
@@ -837,8 +845,8 @@ def test_macros_page_save_and_restore_assigns_button(make_window, qapp: QApplica
     assert service.last_state.macros.slots[1].is_empty is True
     assert service.last_state.macros.maps[0].binding_at(4).slot == 1
     assert window.banner.kind == "success"
-    assert "main 5 was restored to its factory function" in window.banner.message.text()
-    assert page.binding_status.text() == "Profile 1 \u00b7 main 5: DPI +"
+    assert "основная 5: возвращена заводская функция" in window.banner.message.text()
+    assert page.binding_status.text() == "Профиль 1 \u00b7 основная 5: DPI +"
 
     page.select_button("main:4")
     page.unbind_button.click()
@@ -877,12 +885,12 @@ def test_macros_page_assigns_numeric_side_button(make_window, qapp: QApplication
     assert bytes(transport.memory[side_entry : side_entry + 4]) == bytes((0x91, 0, 2, 0))
     # The main entry 5 (DPI +) must stay intact.
     assert bytes(transport.memory[main_entry : main_entry + 4]) == DEFAULT_BUTTON_ENTRIES[4]
-    assert "side 5: macro saved and assigned (2 events, repeat \u00d72)" in window.banner.message.text()
+    assert "боковая 5: макрос сохранён и назначен (2 события, повтор \u00d72)" in window.banner.message.text()
     assert page.binding_status.text() == (
-        "Profile 1 \u00b7 side 5: Macro \u00b7 2 events \u00b7 repeat \u00d72 \u00b7 cell 1 of 20"
+        "Профиль 1 \u00b7 боковая 5: Макрос \u00b7 2 события \u00b7 повтор \u00d72 \u00b7 ячейка 1 из 20"
     )
-    assert page.button_table.item(10, 1).text() == "Macro \u00b7 2 events \u00b7 repeat \u00d72"
-    assert page.button_table.item(10, 1).toolTip() == "Macro in cell 1 of 20 - repeat \u00d72"
+    assert page.button_table.item(10, 1).text() == "Макрос \u00b7 2 события \u00b7 повтор \u00d72"
+    assert page.button_table.item(10, 1).toolTip() == "Макрос в ячейке 1 из 20 \u2014 повтор \u00d72"
 
     page.unbind_button.click()
     assert wait_until(
@@ -897,9 +905,7 @@ def test_macros_page_assigns_numeric_side_button(make_window, qapp: QApplication
     assert bytes(transport.memory[main_entry : main_entry + 4]) == DEFAULT_BUTTON_ENTRIES[4]
 
 
-def test_macros_page_skips_busy_cells_and_keeps_shared_macros(
-    make_window, qapp: QApplication
-) -> None:
+def test_macros_page_skips_busy_cells_and_keeps_shared_macros(make_window, qapp: QApplication) -> None:
     fake = FakeTransport()
     # Cell 1 already holds a macro that no button points at: it must not be overwritten.
     orphan = MacroBlock.from_events((MacroEvent(129, 1, 0), MacroEvent(1, 1, 0)))
@@ -984,7 +990,7 @@ def test_macros_page_reports_when_all_cells_are_used(make_window, qapp: QApplica
     page.editor.setPlainText("129:1:0\n1:1:0")
     page.save_button.click()
     assert window.banner.kind == "error"
-    assert "All 20 macro memory cells are in use" in window.banner.message.text()
+    assert "Все 20 ячеек памяти макросов заняты" in window.banner.message.text()
     assert not window._busy
     assert service.last_state.macros.maps[0].binding_at(4).kind == "function"
     assert page._dirty is True
@@ -1001,7 +1007,7 @@ def test_macros_page_validation_import_clear_apply_and_backup(
     assert page.save_button.isEnabled() is True
     page.save_button.click()
     assert window.banner.kind == "error"
-    assert "line 1" in window.banner.message.text()
+    assert "строка 1" in window.banner.message.text()
     assert not window._busy
 
     msmacro = tmp_path / "combo.MSMACRO"
@@ -1014,8 +1020,8 @@ def test_macros_page_validation_import_clear_apply_and_backup(
     assert page.editor.toPlainText() == "132:40:0\n1:1:0"
     assert page._dirty is True
     assert window.banner.kind == "info"
-    assert "2 event(s)" in window.banner.message.text()
-    assert "Save & assign" in window.banner.message.text()
+    assert "Загружено событий: 2" in window.banner.message.text()
+    assert "Сохранить и назначить" in window.banner.message.text()
 
     page.save_macro()
     assert wait_until(
@@ -1035,7 +1041,7 @@ def test_macros_page_validation_import_clear_apply_and_backup(
     assert page.editor.toPlainText() == ""
     assert page._dirty is True
     assert page.save_button.isEnabled() is False
-    assert page.editor_state.text() == "Unsaved \u00b7 0 events"
+    assert page.editor_state.text() == "Не сохранено \u00b7 0 событий"
     assert page.editor_state.property("kind") == "warning"
     assert service.last_state.macros.slots[0].events == (
         MacroEvent(132, 40, 0),
@@ -1045,7 +1051,9 @@ def test_macros_page_validation_import_clear_apply_and_backup(
     page.apply_button.click()
     assert wait_until(
         qapp,
-        lambda: not window._busy and window.banner.message.text().startswith("All maps, lighting and macros"),
+        lambda: (
+            not window._busy and window.banner.message.text().startswith("Все карты, подсветка и макросы")
+        ),
     )
     assert window.banner.kind == "success"
 
@@ -1054,7 +1062,7 @@ def test_macros_page_validation_import_clear_apply_and_backup(
         qapp,
         lambda: (
             not window._busy
-            and window.banner.message.text().startswith("Saved button maps and macros to ")
+            and window.banner.message.text().startswith("Карты кнопок и макросы сохранены в ")
             and list(window._backup_dir.glob("macros_*.json"))
         ),
     )
@@ -1090,7 +1098,7 @@ def test_macro_block_editor_adds_edits_reorders_and_saves(make_window, qapp: QAp
     assert page._dirty is True
     assert page.save_button.isEnabled() is True
     assert page.editor.toPlainText() == "129:1:0\n6:5:0\n1:1:0"
-    assert page.editor_state.text() == "New \u00b7 3 events"
+    assert page.editor_state.text() == "Новый \u00b7 3 события"
     assert page.editor_state.property("kind") == "accent"
     assert page.block_list.current_row() == 2
 
@@ -1209,11 +1217,13 @@ def test_macro_block_editor_adds_edits_reorders_and_saves(make_window, qapp: QAp
     assert service.last_state.macros.slots[0].events == expected
     assert page._dirty is False
     assert page.save_button.isEnabled() is False
-    assert page.editor_state.text() == "6 events"
+    assert page.editor_state.text() == "6 событий"
     assert page.editor_state.property("kind") == "success"
-    assert page.button_table.item(4, 1).text() == "Macro \u00b7 6 events"
+    assert page.button_table.item(4, 1).text() == "Макрос \u00b7 6 событий"
     assert window.banner.kind == "success"
-    assert "main 5: macro saved and assigned (6 events, repeat \u00d71)" in window.banner.message.text()
+    assert (
+        "основная 5: макрос сохранён и назначен (6 событий, повтор \u00d71)" in window.banner.message.text()
+    )
 
 
 def test_macro_raw_mode_syncs_blocks_and_reports_errors(make_window, qapp: QApplication) -> None:
@@ -1234,20 +1244,20 @@ def test_macro_raw_mode_syncs_blocks_and_reports_errors(make_window, qapp: QAppl
 
     page.editor.setPlainText("129:1:0\nbogus")
     assert page.raw_error_label.isHidden() is False
-    assert "line 2" in page.raw_error_label.text()
-    assert page.editor_state.text() == "Invalid raw text"
+    assert "строка 2" in page.raw_error_label.text()
+    assert page.editor_state.text() == "Неверный сырой текст"
     assert page.editor_state.property("kind") == "danger"
     # The last valid blocks stay on screen until the text parses again.
     assert page.block_list.count() == 4
     page.save_button.click()
     assert window.banner.kind == "error"
-    assert "line 2" in window.banner.message.text()
+    assert "строка 2" in window.banner.message.text()
     assert not window._busy
 
     page.editor.setPlainText("132:27:0\n4:27:0")
     assert page.raw_error_label.isHidden() is True
     assert page.block_list.events() == [MacroEvent(132, 27, 0), MacroEvent(4, 27, 0)]
-    assert page.editor_state.text() == "New \u00b7 2 events"
+    assert page.editor_state.text() == "Новый \u00b7 2 события"
     assert page.editor_state.property("kind") == "accent"
 
 
@@ -1272,7 +1282,7 @@ def test_macro_block_list_ctrl_arrows_reorder_blocks(make_window, qapp: QApplica
     assert page.block_list.current_row() == 2
     assert page.editor.toPlainText() == "129:1:0\n1:1:0\n6:10:0"
     assert page._dirty is True
-    assert page.editor_state.text() == "New \u00b7 3 events"
+    assert page.editor_state.text() == "Новый \u00b7 3 события"
     assert page.editor_state.property("kind") == "accent"
 
     # Ctrl+Down at the last block is ignored.
@@ -1304,12 +1314,13 @@ def test_macro_block_list_ctrl_arrows_reorder_blocks(make_window, qapp: QApplica
         MacroEvent(6, 10, 0),
         MacroEvent(1, 1, 0),
     ]
-    assert page.block_hint.text() == "Enter edit \u00b7 Del remove \u00b7 Ctrl+\u2191/\u2193 move \u00b7 drag to reorder"
+    assert (
+        page.block_hint.text()
+        == "Enter \u2014 изменить \u00b7 Del \u2014 удалить \u00b7 Ctrl+\u2191/\u2193 \u2014 сдвинуть \u00b7 перетаскивание \u2014 порядок"
+    )
 
 
-def test_macros_page_empty_macro_binding_and_no_device_states(
-    make_window, qapp: QApplication
-) -> None:
+def test_macros_page_empty_macro_binding_and_no_device_states(make_window, qapp: QApplication) -> None:
     from x39ctl.gui.page_macros import MacrosPage
 
     fake = FakeTransport()
@@ -1321,21 +1332,21 @@ def test_macros_page_empty_macro_binding_and_no_device_states(
     page = window.macros_page
 
     page.select_button("main:3")
-    assert page.editor_state.text() == "Empty macro"
+    assert page.editor_state.text() == "Пустой макрос"
     assert page.editor_state.property("kind") == "neutral"
-    assert page.button_table.item(2, 1).text() == "Empty macro \u00b7 repeat \u00d72"
-    assert page.button_table.item(2, 1).toolTip() == "Macro in cell 5 of 20 - repeat \u00d72"
+    assert page.button_table.item(2, 1).text() == "Пустой макрос \u00b7 повтор \u00d72"
+    assert page.button_table.item(2, 1).toolTip() == "Макрос в ячейке 5 из 20 \u2014 повтор \u00d72"
     assert page.binding_status.text() == (
-        "Profile 1 \u00b7 main 3: Empty macro \u00b7 repeat \u00d72 \u00b7 cell 5 of 20"
+        "Профиль 1 \u00b7 основная 3: Пустой макрос \u00b7 повтор \u00d72 \u00b7 ячейка 5 из 20"
     )
 
     offline = MacrosPage(service)
-    assert offline.editor_state.text() == "No device"
+    assert offline.editor_state.text() == "Нет устройства"
     assert offline.editor_state.property("kind") == "danger"
     assert offline.editor_state.property("role") == "status-tag"
     assert offline.editor_state.focusPolicy() == Qt.FocusPolicy.NoFocus
-    assert offline.button_table.item(0, 0).text() == "Main 1"
-    assert offline.button_table.item(0, 0).toolTip() == "Main 1 \u00b7 left click"
+    assert offline.button_table.item(0, 0).text() == "Основная 1"
+    assert offline.button_table.item(0, 0).toolTip() == "Основная 1 \u00b7 левый клик"
     offline.deleteLater()
 
 
@@ -1347,18 +1358,18 @@ def test_macro_unsaved_edits_survive_switching_buttons(make_window, qapp: QAppli
 
     page.select_button("main:4")
     page.editor.setPlainText("129:1:0\n6:10:0\n1:1:0")
-    assert page.editor_state.text() == "New \u00b7 3 events"
+    assert page.editor_state.text() == "Новый \u00b7 3 события"
     assert page.editor_state.property("kind") == "accent"
 
     # Switching away keeps the draft visible in the table and does not write to the mouse.
     page.select_button("side:5")
-    assert page.editor_state.text() == "No macro yet"
+    assert page.editor_state.text() == "Макроса пока нет"
     assert page.editor_state.property("kind") == "neutral"
     draft_item = page.button_table.item(3, 1)
-    assert draft_item.text() == "Unsaved \u00b7 3 events"
+    assert draft_item.text() == "Не сохранено \u00b7 3 события"
     assert draft_item.data(Qt.ItemDataRole.ForegroundRole) == QColor(theme.YELLOW)
     assert draft_item.font().bold() is True
-    assert "Not written to the mouse" in draft_item.toolTip()
+    assert "Не попадут в мышь" in draft_item.toolTip()
     assert bytes(transport.memory[main4_entry : main4_entry + 4]) == DEFAULT_BUTTON_ENTRIES[3]
     assert service.last_state.macros.maps[0].binding_at(4).kind == "function"
 
@@ -1371,7 +1382,7 @@ def test_macro_unsaved_edits_survive_switching_buttons(make_window, qapp: QAppli
     ]
     assert page.editor.toPlainText() == "129:1:0\n6:10:0\n1:1:0"
     # Unbound button: still a new macro, but the table shows the pending draft.
-    assert page.editor_state.text() == "New \u00b7 3 events"
+    assert page.editor_state.text() == "Новый \u00b7 3 события"
     assert page.editor_state.property("kind") == "accent"
     assert page.save_button.isEnabled() is True
     assert page._dirty is True
@@ -1387,10 +1398,10 @@ def test_macro_unsaved_edits_survive_switching_buttons(make_window, qapp: QAppli
         ),
     )
     assert (0, "main:4") not in page._drafts
-    assert page.editor_state.text() == "3 events"
+    assert page.editor_state.text() == "3 события"
     assert page.editor_state.property("kind") == "success"
-    assert page.button_table.item(3, 1).text() == "Macro \u00b7 3 events"
-    assert page.button_table.item(3, 1).data(Qt.ItemDataRole.ForegroundRole) == QColor("#CDBFFF")
+    assert page.button_table.item(3, 1).text() == "Макрос \u00b7 3 события"
+    assert page.button_table.item(3, 1).data(Qt.ItemDataRole.ForegroundRole) == QColor("#7FE9CF")
     assert bytes(transport.memory[main4_entry : main4_entry + 4]) == bytes((0x91, 0, 1, 0))
 
 
@@ -1400,25 +1411,25 @@ def test_macro_drafts_are_kept_per_profile(make_window, qapp: QApplication) -> N
     page = window.macros_page
     page.select_button("main:4")
     page.editor.setPlainText("129:1:0\n1:1:0")
-    assert page.editor_state.text() == "New \u00b7 2 events"
+    assert page.editor_state.text() == "Новый \u00b7 2 события"
 
     # Another profile starts from the device state of that profile, without a draft.
     page.profile_combo.setCurrentIndex(1)
-    assert page.editor_state.text() == "No macro yet"
-    assert page.button_table.item(3, 1).text() == "Fire key"
+    assert page.editor_state.text() == "Макроса пока нет"
+    assert page.button_table.item(3, 1).text() == "кнопка Fire"
     assert page.block_list.count() == 0
 
     # Each profile keeps its own draft.
     page.editor.setPlainText("129:2:0\n1:2:0")
     page.profile_combo.setCurrentIndex(0)
     assert page.block_list.events() == [MacroEvent(129, 1, 0), MacroEvent(1, 1, 0)]
-    assert page.editor_state.text() == "New \u00b7 2 events"
+    assert page.editor_state.text() == "Новый \u00b7 2 события"
     assert page.editor_state.property("kind") == "accent"
-    assert page.button_table.item(3, 1).text() == "Unsaved \u00b7 2 events"
+    assert page.button_table.item(3, 1).text() == "Не сохранено \u00b7 2 события"
     page.profile_combo.setCurrentIndex(1)
     assert page.block_list.events() == [MacroEvent(129, 2, 0), MacroEvent(1, 2, 0)]
-    assert page.editor_state.text() == "New \u00b7 2 events"
-    assert page.button_table.item(3, 1).text() == "Unsaved \u00b7 2 events"
+    assert page.editor_state.text() == "Новый \u00b7 2 события"
+    assert page.button_table.item(3, 1).text() == "Не сохранено \u00b7 2 события"
     assert set(page._drafts) == {(0, "main:4"), (1, "main:4")}
     assert service.last_state.macros.maps[0].binding_at(4).kind == "function"
     assert service.last_state.macros.maps[1].binding_at(4).kind == "function"
@@ -1443,14 +1454,14 @@ def test_macro_repeat_only_draft_survives_switching(make_window, qapp: QApplicat
     page.loops_spin.setValue(4)
     assert page._dirty is False
     assert page._loops_touched is True
-    assert page.editor_state.text() == "Unsaved \u00b7 2 events"
+    assert page.editor_state.text() == "Не сохранено \u00b7 2 события"
     page.select_button("side:1")
-    assert page.button_table.item(3, 1).text() == "Unsaved \u00b7 2 events \u00b7 repeat \u00d74"
+    assert page.button_table.item(3, 1).text() == "Не сохранено \u00b7 2 события \u00b7 повтор \u00d74"
 
     page.select_button("main:4")
     assert page.loops_spin.value() == 4
     assert page._loops_touched is True
-    assert page.editor_state.text() == "Unsaved \u00b7 2 events"
+    assert page.editor_state.text() == "Не сохранено \u00b7 2 события"
     assert page.editor_state.property("kind") == "warning"
     assert page.save_button.isEnabled() is True
     assert page.block_list.events() == [MacroEvent(129, 1, 0), MacroEvent(1, 1, 0)]
@@ -1470,13 +1481,13 @@ def test_macro_invalid_raw_text_is_discarded_and_disconnect_clears_drafts(
     page = window.macros_page
     page.select_button("main:4")
     page.editor.setPlainText("129:1:0\nnot-an-event")
-    assert page.editor_state.text() == "Invalid raw text"
+    assert page.editor_state.text() == "Неверный сырой текст"
     page.select_button("side:1")
     assert (0, "main:4") not in page._drafts
-    assert page.button_table.item(3, 1).text() == "Fire key"
+    assert page.button_table.item(3, 1).text() == "кнопка Fire"
     page.select_button("main:4")
     assert page.block_list.count() == 0
-    assert page.editor_state.text() == "No macro yet"
+    assert page.editor_state.text() == "Макроса пока нет"
     assert page.raw_error_label.isHidden() is True
 
     page.editor.setPlainText("129:1:0\n1:1:0")
@@ -1510,18 +1521,18 @@ def test_dpi_dirty_summary_distinguishes_stages_and_active_change(make_window, q
     # Untouched rows stay quiet; only the active row is tagged.
     active_rows = [row for row in page._rows if row.radio.isChecked()]
     assert len(active_rows) == 1
-    assert active_rows[0].status.text() == "Active"
+    assert active_rows[0].status.text() == "Активна"
     for row in page._rows:
         if row is not active_rows[0]:
             assert row.status.text() == ""
 
     page._rows[4].radio.click()
-    assert page._rows[4].status.text() == "Will activate"
-    assert page.dirty_count.text() == "active stage changed"
+    assert page._rows[4].status.text() == "Станет активной"
+    assert page.dirty_count.text() == "активная ступень изменена"
     page._rows[1].x_spin.setValue(1600)
     page._rows[2].x_spin.setValue(2000)
-    assert page.dirty_count.text() == "2 stages modified \u00b7 active stage changed"
-    assert page._rows[1].status.text() == "Modified"
+    assert page.dirty_count.text() == "Изменено ступеней: 2 \u00b7 активная ступень изменена"
+    assert page._rows[1].status.text() == "Изменено"
 
 
 def test_lighting_revert_visibility_invalid_colour_hint_and_empty_swatch(make_window, qapp) -> None:
@@ -1554,7 +1565,7 @@ def test_presets_empty_state_and_theme_tokens(make_window, qapp: QApplication) -
     window, _service, _transport = make_window()
     page = window.presets_page
     assert page.empty_state.isHidden() is False
-    assert page.empty_title.text() == "No backups yet"
+    assert page.empty_title.text() == "Резервных копий пока нет"
     assert page.table.isHidden() is True
 
     css = theme.stylesheet()
@@ -1562,12 +1573,12 @@ def test_presets_empty_state_and_theme_tokens(make_window, qapp: QApplication) -
     assert "QDoubleSpinBox:focus" in css
     assert "QListWidget {" in css
     assert "* {\n    outline: 0;" not in css
-    assert theme.BG == "#07080D"
-    assert theme.SURFACE == "#101118"
-    assert theme.CARD == "#15161F"
-    assert theme.DIM == "#8E8B86"
-    assert theme.ACCENT == "#B7A4FF"
-    assert theme.ON_ACCENT == "#0B0C12"
+    assert theme.BG == "#0D0F13"
+    assert theme.SURFACE == "#14171D"
+    assert theme.CARD == "#171A21"
+    assert theme.DIM == "#808999"
+    assert theme.ACCENT == "#27D3A8"
+    assert theme.ON_ACCENT == "#06231C"
     assert "#5B8CFF" not in css
     assert "#080D19" not in css
     assert theme.PALETTE[5] == "#01FFFF"
@@ -1591,7 +1602,7 @@ def test_block_dialog_builds_each_block_kind(qapp: QApplication) -> None:
         MacroEvent(6, 3, 0),
         MacroEvent(4, 27, 0),
     ]
-    assert "Key X down" in key_dialog.preview_label.text()
+    assert "Клавиша X: нажата" in key_dialog.preview_label.text()
     assert not key_dialog.grab().isNull()
 
     # Mouse buttons include a click, hold and release, plus unknown vendor codes.
@@ -1609,7 +1620,7 @@ def test_block_dialog_builds_each_block_kind(qapp: QApplication) -> None:
     assert delay_dialog.ms_spin.value() == 250
     delay_dialog.ms_spin.setValue(123)
     assert delay_dialog.events() == [MacroEvent(6, 12, 0)]
-    assert "rounded from 123 ms" in delay_dialog.preview_label.text()
+    assert "округлено с 123 мс" in delay_dialog.preview_label.text()
     delay_dialog._set_delay(500)
     assert delay_dialog.events() == [MacroEvent(6, 50, 0)]
 
@@ -1626,7 +1637,7 @@ def test_block_dialog_builds_each_block_kind(qapp: QApplication) -> None:
     assert raw_dialog.events() == [MacroEvent(99, 5, 6)]
     raw_dialog.lo_spin.setValue(7)
     assert raw_dialog.events() == [MacroEvent(99, 7, 6)]
-    assert "Raw event" in raw_dialog.preview_label.text()
+    assert "Сырое событие" in raw_dialog.preview_label.text()
 
     # The painted block list renders glyphs and rows without crashing.
     block_list = MacroBlockList()
@@ -1697,7 +1708,7 @@ def test_overview_mouse_render_follows_lighting(make_window, qapp: QApplication)
     assert overview.mouse_view._profile == 1
     assert overview.mouse_view._mode_key == 0
     assert overview.device_name.text() == "Fake X-39 PRO"
-    assert "profile 1 of 5" in overview.device_caption.text()
+    assert "профиль 1 из 5" in overview.device_caption.text()
     window.navigate(2)
     lighting = window.lighting_page
     assert lighting.preview_mouse._enabled is True
@@ -1748,8 +1759,6 @@ def test_overview_mouse_click_opens_macro_binding(make_window, qapp: QApplicatio
 
 
 def test_action_button_morphs_into_spinner_and_check(qapp: QApplication, monkeypatch) -> None:
-    from PySide6.QtTest import QTest
-
     from x39ctl.gui.widgets import ActionButton
 
     monkeypatch.delenv("X39CTL_REDUCED_MOTION", raising=False)
@@ -1762,20 +1771,15 @@ def test_action_button_morphs_into_spinner_and_check(qapp: QApplication, monkeyp
     assert button.property("variant") == "primary"
     button.set_busy(True)
     assert button.state == "busy"
-    QTest.qWait(320)
-    assert button.width() <= button.height() + 2
+    assert button._width_anim is not None
+    assert wait_until(qapp, lambda: button.width() <= button.height() + 2, timeout=3.0)
     assert button._spin_angle >= 0.0
     button.flash_success("Applied")
     assert button.text() == "\u2713 Applied"
     assert button.state == "success"
-    QTest.qWait(170)
-    assert 0.0 < button._check_progress < 1.0
-    assert button._pop > 0.0
-    for _ in range(80):
-        if button.state == "idle":
-            break
-        QTest.qWait(50)
-    assert button.state == "idle"
+    assert button._hold_timer.isActive()
+    # The animation itself is time-based, so wait for it instead of sleeping a fixed amount.
+    assert wait_until(qapp, lambda: button.state == "idle", timeout=8.0)
     assert button.text() == "Apply changes"
     assert button.width() >= full
     assert button.width() == button.sizeHint().width()
@@ -1845,7 +1849,7 @@ def test_sidebar_rail_slides_pill_and_respects_reduced_motion(
     assert sidebar._nav_buttons[0]._label_alpha == 0.0
     assert sidebar.version_chip.isVisible() is False
     assert sidebar.status_pill.text.isVisible() is False
-    assert sidebar.toggle_button.toolTip() == "Expand sidebar"
+    assert sidebar.toggle_button.toolTip() == "Развернуть панель"
 
     monkeypatch.setenv("X39CTL_REDUCED_MOTION", "1")
     sidebar.toggle_rail()
@@ -1856,9 +1860,7 @@ def test_sidebar_rail_slides_pill_and_respects_reduced_motion(
     window.close()
 
 
-def test_lighting_effect_picker_slides_highlight(
-    make_window, monkeypatch, qapp: QApplication
-) -> None:
+def test_lighting_effect_picker_slides_highlight(make_window, monkeypatch, qapp: QApplication) -> None:
     from PySide6.QtTest import QTest
 
     window, _service, _transport = make_window()
@@ -1893,29 +1895,62 @@ def test_lighting_effect_picker_slides_highlight(
     window.close()
 
 
-def test_macros_profile_dropdown_selects_with_keyboard(
-    make_window, qapp: QApplication
-) -> None:
+def test_macros_profile_dropdown_selects_with_keyboard(make_window, qapp: QApplication) -> None:
     from PySide6.QtTest import QTest
 
     from x39ctl.gui.dropdown import PopupDropdown
 
-    window, _service, _transport = make_window(auto_refresh=False)
+    window, _service, _transport = make_window()
     window.show()
     qapp.processEvents()
+    assert wait_until(qapp, lambda: window._connected and not window._busy)
     page = window.macros_page
     combo = page.profile_combo
     assert isinstance(combo, PopupDropdown)
+    assert combo.isEnabled()
     assert [combo.itemText(i) for i in range(combo.count())] == [
-        f"Profile {i + 1}" for i in range(5)
+        f"Профиль {i + 1}" + (" (активен)" if i == 0 else "") for i in range(5)
     ]
+
+    def press(widget, key: Qt.Key) -> None:
+        # The offscreen platform never activates the window, so the popup cannot
+        # grab the keyboard; deliver the key to the focused-role widget directly.
+        QApplication.sendEvent(widget, QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier))
+
     combo.showPopup()
     assert combo.isPopupOpen()
     QTest.qWait(450)
-    QTest.keyClick(combo, Qt.Key.Key_Down)
+    press(combo._popup, Qt.Key.Key_Down)
+    assert combo._highlighted == 1
     QTest.qWait(240)
-    QTest.keyClick(combo._popup, Qt.Key.Key_Return)
+    press(combo._popup, Qt.Key.Key_Return)
     assert combo.isPopupOpen() is False
     assert combo.currentIndex() == 1
     assert page._loaded_profile == 1
     window.close()
+
+
+def test_side_view_opens_side_button_binding(make_window, qapp: QApplication) -> None:
+    window, _service, _fake = make_window()
+    assert wait_until(qapp, lambda: window.sensor_page._values != [])
+    window.navigate(3)
+    view = window.macros_page.device_view
+    view.view_buttons["side"].click()
+    assert wait_until(qapp, lambda: view.canvas._progress == 1.0)
+    for number in range(1, 13):
+        point = view.canvas.spot_rect(f"side:{number}").center().toPoint()
+        QTest.mouseClick(view.canvas, Qt.MouseButton.LeftButton, pos=point)
+        assert window.macros_page.selected_button == f"side:{number}"
+
+
+def test_sensor_page_edits_and_applies_dpi(make_window, qapp: QApplication) -> None:
+    window, _service, _fake = make_window()
+    page = window.sensor_page
+    assert wait_until(qapp, lambda: page._values != [])
+    page.stage_buttons[1].click()
+    page.spin.setValue(1250)
+    assert page.apply_button.isEnabled()
+    page.apply()
+    assert wait_until(qapp, lambda: not _service.is_busy and not page.dirty)
+    assert page._loaded[1][:2] == (1250, 1250)
+    assert page._loaded_active == 2

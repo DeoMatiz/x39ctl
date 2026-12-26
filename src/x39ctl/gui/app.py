@@ -28,6 +28,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(list(argv) if argv is not None else None)
 
     # Imported lazily so the core package stays free of Qt.
+    from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QApplication
 
     from .main_window import MainWindow
@@ -45,7 +46,13 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     service = DeviceService(dry_run=args.dry_run)
     window = MainWindow(service, dry_run=args.dry_run)
+    window.navigate(1)
     window.show()
+    window.sensor_page.apply_button.clearFocus()
+    central = window.centralWidget()
+    if central is not None:
+        central.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        central.setFocus()
     try:
         return int(app.exec())
     finally:

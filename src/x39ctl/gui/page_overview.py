@@ -21,18 +21,18 @@ def _lighting_summary(state: DeviceState) -> tuple[str, str]:
     title = effect_name(led_state)
     definition = mode_definition(led_state.mode_key)
     if led_state.mode_key == 7:
-        return title, "Lighting is off on this profile."
+        return title, "Подсветка в этом профиле выключена."
     if definition is None:
-        return title, f"Unrecognised effect (C1={led_state.c1}, C2={led_state.c2})."
+        return title, f"Неизвестный эффект (C1={led_state.c1}, C2={led_state.c2})."
     bits: list[str] = []
     if definition.uses_brightness:
-        bits.append(f"brightness {led_state.brightness}/9")
+        bits.append(f"яркость {led_state.brightness}/9")
     if definition.uses_speed:
-        bits.append(f"speed {led_state.speed}/9")
+        bits.append(f"скорость {led_state.speed}/9")
     if not definition.uses_color:
-        bits.append("colour ignored")
-    detail = ", ".join(bits) if bits else "no tunable parameters"
-    return title, detail.capitalize()
+        bits.append("цвет не используется")
+    detail = ", ".join(bits) if bits else "нет настраиваемых параметров"
+    return title, detail
 
 
 class OverviewPage(QWidget):
@@ -51,12 +51,14 @@ class OverviewPage(QWidget):
         outer.setSpacing(16)
 
         header = PageHeader(
-            "Overview",
-            "Live snapshot of the connected X-39 PRO: active profile, sensitivity stages and lighting.",
+            "Обзор",
+            "Текущее состояние подключённой X-39 PRO: активный профиль, ступени чувствительности и подсветка.",
         )
-        self.refresh_button = make_button("Refresh", variant="ghost", tooltip="Read the mouse again")
+        self.refresh_button = make_button("Обновить", variant="ghost", tooltip="Прочитать мышь заново")
         self.backup_button = make_button(
-            "Backup everything", variant="primary", tooltip="Save a full JSON snapshot to the backup folder"
+            "Сделать резервную копию",
+            variant="primary",
+            tooltip="Сохранить полный JSON-снимок в папку резервных копий",
         )
         self.refresh_button.clicked.connect(self.refreshRequested.emit)
         self.backup_button.clicked.connect(self.backupRequested.emit)
@@ -77,9 +79,9 @@ class OverviewPage(QWidget):
         hero_column = QVBoxLayout()
         hero_column.setContentsMargins(0, 0, 0, 0)
         hero_column.setSpacing(6)
-        hero_column.addWidget(make_label("CONNECTED DEVICE", "overline"))
+        hero_column.addWidget(make_label("ПОДКЛЮЧЁННОЕ УСТРОЙСТВО", "overline"))
         self.device_name = make_label("X-39 PRO", "h2")
-        self.device_caption = make_label("Waiting for device", "dim")
+        self.device_caption = make_label("Ожидание мыши", "dim")
         hero_column.addWidget(self.device_name)
         hero_column.addWidget(self.device_caption)
 
@@ -102,7 +104,7 @@ class OverviewPage(QWidget):
         dots_row.addStretch(1)
         hero_column.addLayout(dots_row)
         self.mouse_hint = make_label(
-            "Click any button on the mouse to open its macro binding.", "dim", wrap=True
+            "Нажмите на любую кнопку на мыши, чтобы открыть её привязку макроса.", "dim", wrap=True
         )
         hero_column.addWidget(self.mouse_hint)
         hero_column.addSpacing(4)
@@ -111,10 +113,10 @@ class OverviewPage(QWidget):
         tiles.setContentsMargins(0, 0, 0, 0)
         tiles.setHorizontalSpacing(12)
         tiles.setVerticalSpacing(12)
-        self.tile_profile = StatTile("Active profile")
-        self.tile_dpi = StatTile("Sensitivity")
-        self.tile_light = StatTile("Lighting")
-        self.tile_connection = StatTile("Connection")
+        self.tile_profile = StatTile("Активный профиль")
+        self.tile_dpi = StatTile("Чувствительность")
+        self.tile_light = StatTile("Подсветка")
+        self.tile_connection = StatTile("Соединение")
         tiles.addWidget(self.tile_profile, 0, 0)
         tiles.addWidget(self.tile_dpi, 0, 1)
         tiles.addWidget(self.tile_light, 1, 0)
@@ -131,7 +133,7 @@ class OverviewPage(QWidget):
         dpi_layout.setContentsMargins(20, 16, 20, 14)
         dpi_layout.setSpacing(4)
         dpi_header = QHBoxLayout()
-        dpi_header.addWidget(make_label("DPI stages", "h3"))
+        dpi_header.addWidget(make_label("Ступени DPI", "h3"))
         dpi_header.addStretch(1)
         self.dpi_caption = make_label("", "dim")
         dpi_header.addWidget(self.dpi_caption)
@@ -155,12 +157,12 @@ class OverviewPage(QWidget):
         hex_row.setContentsMargins(0, 0, 0, 0)
         hex_row.setSpacing(8)
         self.light_hex = make_label("#------", "chip")
-        self.light_tag = make_label("EXPERIMENTAL", "tag-exp")
+        self.light_tag = make_label("ЭКСПЕРИМЕНТАЛЬНО", "tag-exp")
         hex_row.addWidget(self.light_hex)
         hex_row.addWidget(self.light_tag)
         hex_row.addStretch(1)
         self.light_detail = make_label("", "muted", wrap=True)
-        orb_column.addWidget(make_label("CURRENT LIGHTING", "eyebrow"))
+        orb_column.addWidget(make_label("ТЕКУЩАЯ ПОДСВЕТКА", "eyebrow"))
         orb_column.addWidget(self.light_title)
         orb_column.addLayout(hex_row)
         orb_column.addWidget(self.light_detail)
@@ -174,9 +176,9 @@ class OverviewPage(QWidget):
         profiles_layout.setContentsMargins(20, 16, 20, 12)
         profiles_layout.setSpacing(10)
         profiles_header = QHBoxLayout()
-        profiles_header.addWidget(make_label("Lighting on all profiles", "h3"))
+        profiles_header.addWidget(make_label("Подсветка всех профилей", "h3"))
         profiles_header.addStretch(1)
-        profiles_header.addWidget(make_label("Each profile keeps its own effect and colour.", "dim"))
+        profiles_header.addWidget(make_label("У каждого профиля свой эффект и цвет.", "dim"))
         profiles_layout.addLayout(profiles_header)
 
         grid = QGridLayout()
@@ -186,13 +188,13 @@ class OverviewPage(QWidget):
         grid.setColumnStretch(1, 2)
         grid.setColumnStretch(2, 2)
         grid.setColumnStretch(3, 3)
-        for col, caption in enumerate(("PROFILE", "EFFECT", "COLOUR", "PARAMETERS")):
+        for col, caption in enumerate(("ПРОФИЛЬ", "ЭФФЕКТ", "ЦВЕТ", "ПАРАМЕТРЫ")):
             grid.addWidget(make_label(caption, "eyebrow"), 0, col)
 
         self._rows: list[dict[str, QLabel]] = []
         for index in range(PROFILE_COUNT):
             row = index + 1
-            profile_label = make_label(f"Profile {index + 1}", "h3")
+            profile_label = make_label(f"Профиль {index + 1}", "h3")
             profile_label.setMinimumWidth(132)
             effect_label = make_label("-", "muted")
             colour_cell = QWidget()
@@ -223,7 +225,7 @@ class OverviewPage(QWidget):
         outer.addWidget(profiles_card)
         outer.addStretch(1)
 
-        self._show_empty("Waiting for device...")
+        self._show_empty("Ожидание мыши…")
 
     # -- state -------------------------------------------------------------
     def apply_state(self, state: DeviceState) -> None:
@@ -233,21 +235,23 @@ class OverviewPage(QWidget):
         dpi = state.dpi
         led = state.led
 
-        self.tile_profile.set(f"Profile {active + 1}", "Active onboard profile (of 5)", "Active profile")
+        self.tile_profile.set(
+            f"Профиль {active + 1}", "Активный встроенный профиль (из 5)", "Активный профиль"
+        )
         stage = dpi.stage(dpi.active_stage) if dpi.active_stage is not None else None
         if stage is not None:
-            self.tile_dpi.set(f"{stage.x_dpi:,}", f"DPI - stage {stage.stage} is active", "Sensitivity")
+            self.tile_dpi.set(f"{stage.x_dpi:,}", f"Активна ступень DPI {stage.stage}", "Чувствительность")
         else:
-            self.tile_dpi.set("Custom", "No active stage reported", "Sensitivity")
+            self.tile_dpi.set("Другая", "Активная ступень не сообщается", "Чувствительность")
         self.tile_connection.set(
-            "Connected",
+            "Подключено",
             f"VID {info.vendor_id:04X} / PID {info.product_id:04X}",
-            "Connection",
+            "Соединение",
         )
         self.tile_connection.setToolTip(info.product or "X-39 PRO")
         self.device_name.setText(info.product or "X-39 PRO")
         self.device_caption.setText(
-            f"VID {info.vendor_id:04X} · PID {info.product_id:04X} · profile {active + 1} of {PROFILE_COUNT}"
+            f"VID {info.vendor_id:04X} · PID {info.product_id:04X} · профиль {active + 1} из {PROFILE_COUNT}"
         )
         self.mouse_view.set_profile(active + 1)
 
@@ -256,9 +260,9 @@ class OverviewPage(QWidget):
         definition = mode_definition(led_state.mode_key)
         uses_brightness = definition.uses_brightness if definition is not None else True
         orb_brightness = led_state.brightness if uses_brightness else 9
-        self.tile_light.set(title, f"Profile {active + 1} - {detail}", "Lighting")
+        self.tile_light.set(title, f"Профиль {active + 1} — {detail}", "Подсветка")
 
-        self.dpi_caption.setText(f"Profile {dpi.profile + 1} - stage {dpi.active_stage or '-'} active")
+        self.dpi_caption.setText(f"Профиль {dpi.profile + 1} — активна ступень {dpi.active_stage or '-'}")
         self.dpi_bars.set_data(dpi.stages, dpi.active_stage)
 
         self.orb.set_state(
@@ -278,7 +282,7 @@ class OverviewPage(QWidget):
         self.light_title.setText(title)
         self.light_hex.setText(color_to_hex(led_state.color))
         self.light_tag.setVisible(is_experimental(led_state.mode_key))
-        self.light_detail.setText(f"{detail}. Shown for profile {active + 1}.")
+        self.light_detail.setText(f"{detail}. Показано для профиля {active + 1}.")
 
         for index, (dot, _tag) in enumerate(self._profile_dots):
             profile_state = led.states[index]
@@ -287,13 +291,15 @@ class OverviewPage(QWidget):
                 f"background: {color_to_hex(profile_state.color)}; border-radius: 9px; border: 2px solid {outline};"
             )
             dot.setToolTip(
-                f"Profile {index + 1}: {effect_name(profile_state)} {color_to_hex(profile_state.color)}"
+                f"Профиль {index + 1}: {effect_name(profile_state)} {color_to_hex(profile_state.color)}"
             )
 
         for index, row in enumerate(self._rows):
             profile_state = led.states[index]
             is_active = index == active
-            row["profile"].setText(f"Profile {index + 1}  /  active" if is_active else f"Profile {index + 1}")
+            row["profile"].setText(
+                f"Профиль {index + 1}  /  активен" if is_active else f"Профиль {index + 1}"
+            )
             row["profile"].setStyleSheet(f"color: {theme.ACCENT};" if is_active else "")
             row["effect"].setText(effect_name(profile_state))
             row["effect"].setStyleSheet(f"color: {theme.TEXT};" if is_active else "")
@@ -301,22 +307,22 @@ class OverviewPage(QWidget):
             row["hex"].setText(color_to_hex(profile_state.color))
             profile_def = mode_definition(profile_state.mode_key)
             if profile_state.mode_key == 7:
-                row["params"].setText("lighting off")
+                row["params"].setText("подсветка выключена")
             elif profile_def is None:
-                row["params"].setText(f"raw C1={profile_state.c1}, C2={profile_state.c2}")
+                row["params"].setText(f"сырые C1={profile_state.c1}, C2={profile_state.c2}")
             else:
                 bits = []
                 if profile_def.uses_brightness:
-                    bits.append(f"brightness {profile_state.brightness}/9")
+                    bits.append(f"яркость {profile_state.brightness}/9")
                 if profile_def.uses_speed:
-                    bits.append(f"speed {profile_state.speed}/9")
-                row["params"].setText(", ".join(bits) if bits else "no tunable parameters")
+                    bits.append(f"скорость {profile_state.speed}/9")
+                row["params"].setText(", ".join(bits) if bits else "нет настраиваемых параметров")
         self._update_buttons()
 
     def set_connected(self, connected: bool) -> None:
         self._connected = connected
         if not connected:
-            self._show_empty("Not connected")
+            self._show_empty("Нет подключения")
         self._update_buttons()
 
     def set_busy(self, busy: bool) -> None:
@@ -328,28 +334,28 @@ class OverviewPage(QWidget):
         self.backup_button.setEnabled(self._connected and not self._busy)
 
     def _show_empty(self, caption: str) -> None:
-        self.tile_profile.set("-", caption, "Active profile")
-        self.tile_dpi.set("-", caption, "Sensitivity")
-        self.tile_light.set("-", caption, "Lighting")
-        self.tile_connection.set("Offline" if caption == "Not connected" else "-", caption, "Connection")
-        self.dpi_caption.setText("No data")
+        self.tile_profile.set("-", caption, "Активный профиль")
+        self.tile_dpi.set("-", caption, "Чувствительность")
+        self.tile_light.set("-", caption, "Подсветка")
+        self.tile_connection.set("Не в сети" if caption == "Нет подключения" else "-", caption, "Соединение")
+        self.dpi_caption.setText("Нет данных")
         self.dpi_bars.set_data(None, None)
         self.device_name.setText("X-39 PRO")
         self.device_caption.setText(caption)
         self.mouse_view.set_lighting((0, 0, 0), None, 0, 0, enabled=False)
         self.mouse_view.set_profile(1)
         self.orb.set_state((0, 0, 0), None, 0, 0, enabled=False)
-        self.light_title.setText("Lighting unavailable")
+        self.light_title.setText("Подсветка недоступна")
         self.light_hex.setText("#------")
         self.light_tag.hide()
-        self.light_detail.setText("Connect the mouse to read its state.")
+        self.light_detail.setText("Подключите мышь, чтобы прочитать её состояние.")
         for dot, _tag in self._profile_dots:
             dot.setStyleSheet(
                 f"background: {theme.BADGE_BG}; border-radius: 9px; border: 2px solid {theme.BORDER};"
             )
             dot.setToolTip("")
         for index, row in enumerate(self._rows):
-            row["profile"].setText(f"Profile {index + 1}")
+            row["profile"].setText(f"Профиль {index + 1}")
             row["profile"].setStyleSheet("")
             row["effect"].setText("-")
             row["effect"].setStyleSheet("")

@@ -15,40 +15,40 @@ from PySide6.QtWidgets import QApplication
 # --------------------------------------------------------------------------- #
 # Palette
 # --------------------------------------------------------------------------- #
-BG = "#07080D"
-SURFACE = "#101118"
-SIDEBAR = "#0B0C12"
-CARD = "#15161F"
-CARD_HOVER = "#1C1D28"
-CARD_ACTIVE = "#252632"
-BORDER = "#272835"
-BORDER_SOFT = "#1D1E29"
-TEXT = "#F4F0E8"
-MUTED = "#A8A49E"
-DIM = "#8E8B86"
-ACCENT = "#B7A4FF"
-ACCENT_HOVER = "#CDBFFF"
-ACCENT_PRESSED = "#9A85F0"
+BG = "#0D0F13"
+SURFACE = "#14171D"
+SIDEBAR = "#12151B"
+CARD = "#171A21"
+CARD_HOVER = "#1E222B"
+CARD_ACTIVE = "#232934"
+BORDER = "#2A2F3A"
+BORDER_SOFT = "#20242D"
+TEXT = "#F2F4F7"
+MUTED = "#A3AAB8"
+DIM = "#808999"
+ACCENT = "#27D3A8"
+ACCENT_HOVER = "#48E0BB"
+ACCENT_PRESSED = "#1DB08C"
 CYAN = "#7DB4FF"
 GREEN = "#7EE8C0"
 YELLOW = "#FFB26B"
 RED = "#FF7D8C"
-PURPLE = "#C9B8FF"
-ON_ACCENT = "#0B0C12"
+PURPLE = "#9CEBD6"
+ON_ACCENT = "#06231C"
 #: Neutral swatch used for unavailable profiles on the Lighting page.
 EMPTY_RGB: tuple[int, int, int] = (142, 139, 134)
 
 #: Component tokens (kept out of layout code and the stylesheet template).
-INPUT_BG = "#0E0F15"
-BTN_BG = "#1A1B25"
-BTN_HOVER = "#252632"
-BTN_PRESSED = "#12131A"
+INPUT_BG = "#11141A"
+BTN_BG = "#171A21"
+BTN_HOVER = "#232934"
+BTN_PRESSED = "#11141A"
 BTN_TEXT = "#E8E4DC"
 DISABLED_BG = "#12131A"
 DISABLED_BTN_BG = "#2A2B38"
 DISABLED_TEXT = "#6C6A73"
-TAG_BG = "#2A2540"
-TAG_TEXT = "#CDBFFF"
+TAG_BG = "#143A32"
+TAG_TEXT = "#7FE9CF"
 BADGE_BG = "#22232F"
 
 #: Colours used for the quick-pick row in the lighting editor.
@@ -180,13 +180,13 @@ QLabel[role="danger"] {
 QFrame[card="true"] {
     background: ${CARD};
     border: 1px solid ${BORDER};
-    border-radius: 18px;
+    border-radius: 12px;
 }
 
 QFrame[card="hero"] {
     background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-        stop:0 #1A1B25, stop:0.55 ${CARD}, stop:1 #101118);
-    border: 1px solid #2B2C3A;
+        stop:0 #1A1E26, stop:0.55 ${CARD}, stop:1 #14171D);
+    border: 1px solid #2A2F3A;
     border-radius: 20px;
 }
 
@@ -225,7 +225,7 @@ QPushButton {
 
 QPushButton:hover {
     background: ${BTN_HOVER};
-    border-color: #383A4A;
+    border-color: #3A4150;
 }
 
 QPushButton:pressed {
@@ -246,7 +246,7 @@ QPushButton:disabled {
 QPushButton[variant="primary"] {
     background: ${ACCENT};
     border: 1px solid ${ACCENT_HOVER};
-    border-radius: 18px;
+    border-radius: 10px;
     padding: 9px 22px;
     color: ${ON_ACCENT};
     font-weight: 700;
@@ -286,7 +286,7 @@ QPushButton[variant="ghost"] {
 }
 
 QPushButton[variant="ghost"]:hover {
-    background: #1C1D28;
+    background: #1E222B;
     color: ${TEXT};
 }
 
@@ -345,15 +345,57 @@ QPushButton[nav="true"]:focus {
 }
 
 QPushButton[nav="true"]:checked {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #2A2840, stop:1 #1A1B25);
-    border: 1px solid #3D3860;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #153A32, stop:1 #1A1E26);
+    border: 1px solid #1F5A4B;
     border-left: 3px solid ${ACCENT};
     color: ${TEXT};
     font-weight: 700;
 }
 
+QPushButton[level="true"] {
+    padding: 16px 2px;
+    border-radius: 10px;
+    color: ${MUTED};
+}
+
+QPushButton[level="true"]:checked {
+    background: ${ACCENT};
+    border-color: ${ACCENT};
+    color: ${ON_ACCENT};
+}
+
+QSlider#DpiSlider {
+    background: transparent;
+    border: none;
+    min-height: 26px;
+}
+
+QSlider#DpiSlider::groove:horizontal {
+    border: none;
+    height: 8px;
+    border-radius: 4px;
+    background: ${BORDER};
+}
+
+QSlider#DpiSlider::add-page:horizontal {
+    border-radius: 4px;
+    background: ${BORDER};
+}
+
+QSlider#DpiSlider::sub-page:horizontal {
+    border-radius: 4px;
+    background: ${ACCENT};
+}
+
+QSlider#DpiSlider::handle:horizontal {
+    width: 20px;
+    margin: -6px 0;
+    border-radius: 10px;
+    background: ${ACCENT};
+}
+
 QPushButton[chip="true"] {
-    background: #15161F;
+    background: #171A21;
     border: 1px solid ${BORDER};
     border-radius: 14px;
     padding: 6px 13px;
@@ -363,7 +405,7 @@ QPushButton[chip="true"] {
 }
 
 QPushButton[chip="true"]:hover {
-    background: #20212D;
+    background: #232934;
     color: ${TEXT};
 }
 
@@ -372,11 +414,11 @@ QPushButton[chip="true"]:focus {
 }
 
 QPushButton[chip="true"][onboard="true"] {
-    border-color: #4A436E;
+    border-color: #236455;
 }
 
 QPushButton[chip="true"]:checked {
-    background: #2C2A45;
+    background: #16463B;
     border-color: ${ACCENT};
     color: ${TEXT};
 }
@@ -392,7 +434,7 @@ QLineEdit, QSpinBox, QComboBox, QDoubleSpinBox, QPlainTextEdit {
 }
 
 QLineEdit:hover, QSpinBox:hover, QComboBox:hover, QDoubleSpinBox:hover, QPlainTextEdit:hover {
-    border-color: #383A4A;
+    border-color: #3A4150;
 }
 
 QLineEdit:focus, QSpinBox:focus, QComboBox:focus, QDoubleSpinBox:focus {
@@ -498,7 +540,7 @@ QSlider:focus::handle {
 
 QSlider::handle:horizontal:hover {
     background: ${ACCENT_HOVER};
-    border-color: #2C2A45;
+    border-color: #16463B;
 }
 
 QSlider::handle:horizontal:disabled {
@@ -563,7 +605,7 @@ QListWidget {
 
 QTableWidget {
     background: ${SURFACE};
-    alternate-background-color: #101118;
+    alternate-background-color: #14171D;
     border: 1px solid ${BORDER_SOFT};
     border-radius: 12px;
     gridline-color: ${BORDER_SOFT};
@@ -642,7 +684,7 @@ QFrame[banner="true"][kind="warning"] {
 }
 
 QFrame[status-pill="true"] {
-    background: #15161F;
+    background: #171A21;
     border: 1px solid ${BORDER};
     border-radius: 11px;
 }
@@ -776,7 +818,7 @@ QPushButton[effect="true"] {
 
 QPushButton[effect="true"]:hover {
     background: #1D1E29;
-    border-color: #383A4A;
+    border-color: #3A4150;
     color: ${TEXT};
 }
 

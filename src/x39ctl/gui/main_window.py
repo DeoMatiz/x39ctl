@@ -30,26 +30,27 @@ from .page_lighting import LightingPage
 from .page_macros import MacrosPage
 from .page_overview import OverviewPage
 from .page_presets import PresetsPage
+from .page_sensor import SensorPage
 from .painters import animations_enabled
 from .service import DeviceService, DeviceState
 from .sidebar import Sidebar
-from .widgets import InfoBanner, make_label
+from .widgets import InfoBanner, make_button, make_label
 
 #: Sidebar entries in page order: (title, tooltip).
 _NAV_ITEMS: tuple[tuple[str, str], ...] = (
-    ("Overview", "Live snapshot of the mouse"),
-    ("DPI stages", "Sensitivity stages"),
-    ("Lighting", "RGB effects and colours"),
-    ("Macros & buttons", "Hardware macros and button bindings"),
-    ("Presets & backups", "Snapshots and automatic backups"),
-    ("Settings & about", "Device details and links"),
+    ("Обзор", "Текущее состояние мыши"),
+    ("Сенсор и DPI", "Ступени чувствительности"),
+    ("Подсветка", "RGB-эффекты и цвета"),
+    ("Кнопки", "Бинды и макросы"),
+    ("Профили", "Пресеты и резервные копии"),
+    ("Настройки", "Об устройстве и программе"),
 )
 
 #: Line icon drawn for each sidebar entry.
 _NAV_ICONS: tuple[str, ...] = ("overview", "dpi", "lighting", "macros", "presets", "settings")
 
 #: Section caption inserted above the given page index.
-_NAV_SECTIONS: dict[int, str] = {0: "DEVICE", 4: "TOOLS"}
+_NAV_SECTIONS: dict[int, str] = {}
 
 #: Page index of the macros page (opened when a mouse button is clicked).
 _MACROS_INDEX = 3
@@ -57,9 +58,7 @@ _MACROS_INDEX = 3
 #: Page index of the presets page (reloaded when it is opened).
 _PRESETS_INDEX = 4
 
-_DRY_RUN_TEXT = (
-    "Dry-run mode is on: x39ctl reads the mouse and simulates writes, but nothing is sent to the device."
-)
+_DRY_RUN_TEXT = "Включён режим dry-run: x39ctl читает мышь и только имитирует запись, на устройство ничего не отправляется."
 
 #: Skip a background poll while the user touched the mouse or keyboard more
 #: recently than this. Every poll briefly enters the mouse's configuration
@@ -121,8 +120,8 @@ class MainWindow(QMainWindow):
         self._fade_target: QWidget | None = None
         self._shortcuts: list[QShortcut] = []
 
-        self.setWindowTitle("x39ctl - X-39 PRO Control")
-        self.resize(1180, 800)
+        self.setWindowTitle("x39ctl — E-YOOSO X-39 PRO")
+        self.resize(1280, 820)
         self.setMinimumSize(1000, 700)
 
         root = QWidget()
@@ -161,13 +160,26 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.overview = OverviewPage()
         self.dpi_page = DpiPage(service)
+        self.sensor_page = SensorPage(service)
+        self.dpi_host = QStackedWidget()
+        self.dpi_host.addWidget(self.sensor_page)
+        advanced = QWidget()
+        advanced_layout = QVBoxLayout(advanced)
+        advanced_layout.setContentsMargins(0, 8, 0, 0)
+        back = make_button("← Назад к сенсору", variant="ghost")
+        back.clicked.connect(lambda: self.dpi_host.setCurrentIndex(0))
+        advanced_layout.addWidget(back, 0, Qt.AlignmentFlag.AlignLeft)
+        advanced_layout.addWidget(self.dpi_page)
+        self.dpi_host.addWidget(advanced)
+        self.sensor_page.advancedRequested.connect(lambda: self.dpi_host.setCurrentIndex(1))
+        self.sensor_page.device_view.buttonActivated.connect(self._open_binding)
         self.lighting_page = LightingPage(service)
         self.macros_page = MacrosPage(service)
         self.presets_page = PresetsPage(service, backup_dir=self._backup_dir)
         self.about_page = AboutPage(backup_dir=self._backup_dir)
         self._pages: list[QWidget] = [
             self.overview,
-            self.dpi_page,
+            self.dpi_host,
             self.lighting_page,
             self.macros_page,
             self.presets_page,
@@ -188,7 +200,7 @@ class MainWindow(QMainWindow):
         status_layout = QHBoxLayout(status_bar)
         status_layout.setContentsMargins(28, 6, 24, 6)
         status_layout.setSpacing(12)
-        self.busy_label = make_label("Waiting for device", "dim")
+        self.busy_label = make_label("Ожидание мыши", "dim")
         self.busy_label.setMinimumWidth(150)
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
@@ -198,9 +210,7 @@ class MainWindow(QMainWindow):
         status_layout.addWidget(self.busy_label)
         status_layout.addWidget(self.progress)
         status_layout.addStretch(1)
-        status_layout.addWidget(
-            make_label("Unofficial tool · not affiliated with Redragon or E-YOOSO", "dim")
-        )
+        status_layout.addWidget(make_label("Неофициальная утилита · не связана с Redragon и E-YOOSO", "dim"))
         content_layout.addWidget(status_bar)
 
         # -- background polling -------------------------------------------
@@ -215,7 +225,13 @@ class MainWindow(QMainWindow):
         service.busyChanged.connect(self._set_busy)
         service.busyLabel.connect(self._set_busy_label)
         service.errorRaised.connect(self._on_error)
-        for page in (self.dpi_page, self.lighting_page, self.macros_page, self.presets_page):
+        for page in (
+            self.sensor_page,
+            self.dpi_page,
+            self.lighting_page,
+            self.macros_page,
+            self.presets_page,
+        ):
             page.message.connect(self._show_banner)
         self.overview.refreshRequested.connect(self.refresh)
         self.overview.backupRequested.connect(self.presets_page.backup_everything)
@@ -231,7 +247,7 @@ class MainWindow(QMainWindow):
         self._add_shortcut("Ctrl+S", self._save_current_macro)
 
         self._nav_buttons[0].setChecked(True)
-        for page in self._pages:
+        for page in (*self._pages, self.sensor_page, self.dpi_page):
             setter = getattr(page, "set_connected", None)
             if setter is not None:
                 setter(False)
@@ -343,6 +359,7 @@ class MainWindow(QMainWindow):
         if not isinstance(state, DeviceState):
             return
         self.overview.apply_state(state)
+        self.sensor_page.apply_state(state)
         self.dpi_page.apply_state(state)
         self.lighting_page.apply_state(state)
         self.macros_page.apply_state(state)
@@ -355,6 +372,7 @@ class MainWindow(QMainWindow):
         if not isinstance(state, DeviceState):
             return
         self.overview.apply_state(state)
+        self.sensor_page.apply_live_state(state)
         self.dpi_page.apply_live_state(state)
         self.lighting_page.apply_live_state(state)
         self.macros_page.apply_state(state)
@@ -365,10 +383,10 @@ class MainWindow(QMainWindow):
     def _set_connected(self, connected: bool) -> None:
         self._connected = connected
         if connected:
-            self.status_pill.set_state("online", "Connected")
+            self.status_pill.set_state("online", "Подключено")
         else:
-            self.status_pill.set_state("offline", "Offline")
-        for page in self._pages:
+            self.status_pill.set_state("offline", "Отключено")
+        for page in (*self._pages, self.sensor_page, self.dpi_page):
             setter = getattr(page, "set_connected", None)
             if setter is not None:
                 setter(connected)
@@ -379,12 +397,19 @@ class MainWindow(QMainWindow):
         self.progress.setVisible(busy)
         self.refresh_button.setEnabled(not busy)
         self.overview.set_busy(busy)
-        for page in (self.dpi_page, self.lighting_page, self.macros_page, self.presets_page, self.about_page):
+        for page in (
+            self.sensor_page,
+            self.dpi_page,
+            self.lighting_page,
+            self.macros_page,
+            self.presets_page,
+            self.about_page,
+        ):
             page.set_busy(busy)
         if busy:
             if not self._connected:
-                self.status_pill.set_state("pending", "Connecting...")
-            self.busy_label.setText("Working...")
+                self.status_pill.set_state("pending", "Подключение…")
+            self.busy_label.setText("Выполняется…")
         else:
             self._update_idle_label()
 
@@ -395,7 +420,7 @@ class MainWindow(QMainWindow):
     def _update_idle_label(self) -> None:
         if self._busy:
             return
-        self.busy_label.setText("Ready" if self._connected else "Waiting for device")
+        self.busy_label.setText("Готово" if self._connected else "Ожидание мыши")
 
     # -- actions -----------------------------------------------------------
     def refresh(self) -> None:
@@ -423,7 +448,7 @@ class MainWindow(QMainWindow):
         if enabled:
             self._show_banner("warning", _DRY_RUN_TEXT)
         else:
-            self._show_banner("info", "Dry-run mode is off. The mouse is reconnected for real writes.")
+            self._show_banner("info", "Режим dry-run выключен. Мышь переподключена для реальной записи.")
 
     # -- Qt events ---------------------------------------------------------
     def closeEvent(self, event: QCloseEvent) -> None:

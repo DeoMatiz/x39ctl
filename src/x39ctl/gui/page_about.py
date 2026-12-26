@@ -20,21 +20,21 @@ from .service import DeviceState
 from .widgets import Card, PageHeader, ToggleSwitch, make_button, make_label
 
 _LINKS = (
-    ("GitHub repository", "https://github.com/DeoMatiz/x39ctl"),
-    ("Report an issue", "https://github.com/DeoMatiz/x39ctl/issues"),
-    ("Protocol notes", "https://github.com/DeoMatiz/x39ctl/blob/main/docs/protocol.md"),
+    ("Репозиторий GitHub", "https://github.com/DeoMatiz/x39ctl"),
+    ("Сообщить о проблеме", "https://github.com/DeoMatiz/x39ctl/issues"),
+    ("Заметки о протоколе", "https://github.com/DeoMatiz/x39ctl/blob/main/docs/protocol.md"),
     ("Python API", "https://github.com/DeoMatiz/x39ctl/blob/main/docs/api.md"),
 )
 
 #: (keys, description) rows for the shortcuts card.
 _SHORTCUTS = (
-    ("Ctrl+R / F5", "Read the mouse again"),
-    ("Ctrl+1 \u2026 Ctrl+6", "Jump between pages"),
-    ("Ctrl+S", "Save & assign the macro on the Macros & buttons page"),
-    ("Enter", "Edit the selected macro block"),
-    ("Delete", "Remove the selected macro block"),
-    ("Ctrl+\u2191 / Ctrl+\u2193", "Move the selected macro block"),
-    ("Double-click", "Edit a macro block or restore a backup"),
+    ("Ctrl+R / F5", "Прочитать мышь заново"),
+    ("Ctrl+1 \u2026 Ctrl+6", "Переключение между страницами"),
+    ("Ctrl+S", "Сохранить и назначить макрос на странице «Кнопки»"),
+    ("Enter", "Редактировать выбранный блок макроса"),
+    ("Delete", "Удалить выбранный блок макроса"),
+    ("Ctrl+\u2191 / Ctrl+\u2193", "Переместить выбранный блок макроса"),
+    ("Double-click", "Редактировать блок макроса или восстановить копию"),
 )
 
 
@@ -54,8 +54,8 @@ class AboutPage(QWidget):
         outer.setSpacing(16)
 
         header = PageHeader(
-            "Settings & about",
-            "Device details, safety options and links. x39ctl is an unofficial community project.",
+            "Настройки",
+            "Сведения об устройстве, безопасность и ссылки. x39ctl — неофициальный общественный проект.",
         )
         outer.addWidget(header)
 
@@ -63,7 +63,7 @@ class AboutPage(QWidget):
         device_layout = QVBoxLayout(device_card)
         device_layout.setContentsMargins(20, 16, 20, 16)
         device_layout.setSpacing(10)
-        device_layout.addWidget(make_label("Connected device", "h3"))
+        device_layout.addWidget(make_label("Подключённое устройство", "h3"))
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setHorizontalSpacing(18)
@@ -71,11 +71,11 @@ class AboutPage(QWidget):
         grid.setColumnStretch(1, 1)
         self._fields: dict[str, object] = {}
         rows = (
-            ("product", "Product"),
+            ("product", "Устройство"),
             ("ids", "VID / PID"),
-            ("serial", "Serial"),
-            ("profile", "Active profile"),
-            ("interface", "HID interface"),
+            ("serial", "Серийный номер"),
+            ("profile", "Активный профиль"),
+            ("interface", "HID-интерфейс"),
         )
         for row, (key, caption) in enumerate(rows):
             grid.addWidget(make_label(caption.upper(), "eyebrow"), row, 0, Qt.AlignmentFlag.AlignTop)
@@ -90,7 +90,7 @@ class AboutPage(QWidget):
         options_layout = QVBoxLayout(options_card)
         options_layout.setContentsMargins(20, 16, 20, 16)
         options_layout.setSpacing(10)
-        options_layout.addWidget(make_label("Options", "h3"))
+        options_layout.addWidget(make_label("Параметры", "h3"))
 
         toggle_row = QHBoxLayout()
         toggle_row.setContentsMargins(0, 2, 0, 4)
@@ -98,19 +98,21 @@ class AboutPage(QWidget):
         toggle_text = QVBoxLayout()
         toggle_text.setContentsMargins(0, 0, 0, 0)
         toggle_text.setSpacing(3)
-        toggle_text.addWidget(make_label("Dry-run mode", "h3"))
+        toggle_text.addWidget(make_label("Режим dry-run", "h3"))
         toggle_text.addWidget(
-            make_label("Read the mouse and simulate writes without sending anything to it.", "muted", wrap=True)
+            make_label(
+                "Читать мышь и имитировать запись, ничего не отправляя на устройство.", "muted", wrap=True
+            )
         )
         self.dry_run = ToggleSwitch()
-        self.dry_run.setToolTip("Read the mouse but do not write anything")
+        self.dry_run.setToolTip("Читать мышь, но ничего не записывать")
         self.dry_run.toggled.connect(self.dryRunToggled.emit)
         toggle_row.addLayout(toggle_text, 1)
         toggle_row.addWidget(self.dry_run, 0, Qt.AlignmentFlag.AlignVCenter)
         options_layout.addLayout(toggle_row)
         dry_hint = make_label(
-            "Useful for inspecting a new device or testing a preset without changing it. "
-            "The switch reconnects the mouse and refreshes the window.",
+            "Полезно для осмотра нового устройства или проверки пресета без изменений. "
+            "Переключатель переподключает мышь и обновляет окно.",
             "dim",
             wrap=True,
         )
@@ -119,12 +121,12 @@ class AboutPage(QWidget):
         folder_row = QHBoxLayout()
         folder_row.setContentsMargins(0, 4, 0, 0)
         folder_row.setSpacing(10)
-        folder_row.addWidget(make_label("BACKUP FOLDER", "eyebrow"))
+        folder_row.addWidget(make_label("ПАПКА РЕЗЕРВНЫХ КОПИЙ", "eyebrow"))
         self.folder_value = make_label(str(self._backup_dir), "chip")
         self.folder_value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.folder_value.setWordWrap(True)
         folder_row.addWidget(self.folder_value, 1)
-        self.open_button = make_button("Open", variant="ghost")
+        self.open_button = make_button("Открыть", variant="ghost")
         self.open_button.clicked.connect(self._open_folder)
         folder_row.addWidget(self.open_button)
         options_layout.addLayout(folder_row)
@@ -134,7 +136,7 @@ class AboutPage(QWidget):
         shortcuts_layout = QVBoxLayout(shortcuts_card)
         shortcuts_layout.setContentsMargins(20, 14, 20, 16)
         shortcuts_layout.setSpacing(10)
-        shortcuts_layout.addWidget(make_label("Keyboard shortcuts", "h3"))
+        shortcuts_layout.addWidget(make_label("Горячие клавиши", "h3"))
         shortcuts_grid = QGridLayout()
         shortcuts_grid.setContentsMargins(0, 0, 0, 0)
         shortcuts_grid.setHorizontalSpacing(14)
@@ -157,11 +159,11 @@ class AboutPage(QWidget):
         software_layout = QVBoxLayout(software_card)
         software_layout.setContentsMargins(20, 16, 20, 16)
         software_layout.setSpacing(8)
-        software_layout.addWidget(make_label("Software", "h3"))
+        software_layout.addWidget(make_label("Программа", "h3"))
         version_label = make_label(f"x39ctl {__version__}", "accent")
         version_label.setProperty("size", "stat-small")
         software_layout.addWidget(version_label)
-        software_layout.addWidget(make_label("MIT licence. Python 3.10 or newer.", "dim"))
+        software_layout.addWidget(make_label("Лицензия MIT. Требуется Python 3.10 или новее.", "dim"))
         for caption, url in _LINKS:
             button = make_button(caption, variant="ghost")
             button.setProperty("link", True)
@@ -175,13 +177,13 @@ class AboutPage(QWidget):
         safety_layout = QVBoxLayout(safety_card)
         safety_layout.setContentsMargins(20, 16, 20, 16)
         safety_layout.setSpacing(7)
-        safety_layout.addWidget(make_label("Safety notes", "h3"))
+        safety_layout.addWidget(make_label("Безопасность", "h3"))
         notes = (
-            "Every write is verified by reading the value back.",
-            "A timestamped backup is stored before DPI and lighting changes.",
-            "The active DPI stage is stored as 0-4; x39ctl never writes the value 5.",
-            "Only one program can use the vendor HID interface at a time. Close the official tool first.",
-            "No vendor binary, driver or artwork is bundled. Not affiliated with Redragon or E-YOOSO.",
+            "Каждая запись проверяется обратным чтением значения.",
+            "Перед изменением DPI и подсветки сохраняется резервная копия с меткой времени.",
+            "Активная ступень DPI хранится как 0–4; x39ctl никогда не записывает значение 5.",
+            "Одновременно использовать HID-интерфейс производителя может только одна программа. Сначала закройте официальную утилиту.",
+            "Бинарники, драйверы и графика производителя не поставляются. Проект не связан с Redragon и E-YOOSO.",
         )
         for note in notes:
             row_layout = QHBoxLayout()
@@ -206,8 +208,8 @@ class AboutPage(QWidget):
         values = {
             "product": info.product or "X-39 PRO",
             "ids": f"0x{info.vendor_id:04X} / 0x{info.product_id:04X}",
-            "serial": info.serial or "not reported",
-            "profile": f"{state.active_profile + 1} of 5",
+            "serial": info.serial or "не сообщается",
+            "profile": f"{state.active_profile + 1} из 5",
             "interface": path_text,
         }
         for key, value in values.items():
@@ -219,7 +221,7 @@ class AboutPage(QWidget):
         self._connected = connected
         if not connected:
             for key, label in self._fields.items():
-                text = "-" if key != "product" else "Not connected"
+                text = "-" if key != "product" else "Нет подключения"
                 label.setText(text)  # type: ignore[attr-defined]
                 label.setToolTip("")  # type: ignore[attr-defined]
         self._update_buttons()
