@@ -44,6 +44,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Refreshed GUI screenshots: new `docs/assets/gui-sensor.png` (the start screen) and updated
+  `gui-overview.png`, `gui-lighting.png` and `gui-macros.png` in the Russian UI with the teal
+  palette; README and README.ru describe the new pages, tab names and photo view.
+- The **Кнопки** page now fits the default 1280×820 window: the block shortcut hint and the
+  **Сохранить и назначить** action moved to their own rows, the button table sizes its name
+  column to content, and pages show a horizontal scrollbar only when the content really needs it.
 - GUI palette refreshed to neutral dark surfaces (`#0D0F13` page, `#14171D` / `#171A21`
   panels and cards) with a teal-mint accent (`#27D3A8`); the start window is 1280×820 and opens
   on the new sensor screen.

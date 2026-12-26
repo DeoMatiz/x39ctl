@@ -218,7 +218,7 @@ class MacrosPage(QWidget):
         left = QVBoxLayout()
         left.setSpacing(14)
         self.device_view = DeviceView()
-        self.device_view.canvas.setMinimumHeight(400)
+        self.device_view.canvas.setMinimumHeight(300)
         self.device_view.buttonActivated.connect(self.select_button)
         left.addWidget(self.device_view)
 
@@ -254,11 +254,11 @@ class MacrosPage(QWidget):
         self.button_table.setShowGrid(False)
         self.button_table.setAlternatingRowColors(True)
         self.button_table.setProperty("dense", True)
-        self.button_table.setMinimumHeight(230)
+        self.button_table.setMinimumHeight(200)
         self.button_table.setMinimumWidth(300)
         header_view = self.button_table.horizontalHeader()
-        header_view.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        header_view.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        header_view.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        header_view.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.button_table.currentCellChanged.connect(
             lambda row, _column, _prev_row, _prev_column: self._on_button_row_changed(row)
         )
@@ -322,15 +322,16 @@ class MacrosPage(QWidget):
         self.block_list.currentRowChanged.connect(lambda _row: self._update_block_actions())
         editor_layout.addWidget(self.block_list)
 
-        block_actions = QHBoxLayout()
-        block_actions.setContentsMargins(0, 0, 0, 0)
-        block_actions.setSpacing(4)
         hint = make_label(
             "Enter — изменить \u00b7 Del — удалить \u00b7 Ctrl+\u2191/\u2193 — сдвинуть \u00b7 перетаскивание — порядок",
             "dim",
+            wrap=True,
         )
         self.block_hint = hint
-        block_actions.addWidget(hint)
+        editor_layout.addWidget(hint)
+        block_actions = QHBoxLayout()
+        block_actions.setContentsMargins(0, 0, 0, 0)
+        block_actions.setSpacing(4)
         block_actions.addStretch(1)
         self.edit_button = make_button("Изменить", variant="ghost", tooltip="Редактировать выбранный блок")
         self.delete_button = make_button(
@@ -403,8 +404,12 @@ class MacrosPage(QWidget):
         editor_actions.addWidget(self.import_button)
         editor_actions.addStretch(1)
         editor_actions.addWidget(self.clear_button)
-        editor_actions.addWidget(self.save_button)
         editor_layout.addLayout(editor_actions)
+        save_row = QHBoxLayout()
+        save_row.setContentsMargins(0, 0, 0, 0)
+        save_row.addStretch(1)
+        save_row.addWidget(self.save_button)
+        editor_layout.addLayout(save_row)
 
         repeat_row = QHBoxLayout()
         repeat_row.setContentsMargins(0, 0, 0, 0)

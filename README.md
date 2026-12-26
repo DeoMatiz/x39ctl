@@ -147,24 +147,35 @@ x39ctl --dry-run gui    # inspect the mouse without writing anything
 ```
 
 <p align="center">
-  <img src="docs/assets/gui-overview.png" alt="x39ctl GUI — Overview tab" width="820">
+  <img src="docs/assets/gui-sensor.png" alt="x39ctl GUI — Sensor &amp; DPI start screen" width="820">
 </p>
+
+The GUI is currently in Russian. It opens on the **Сенсор и DPI** (Sensor & DPI) screen:
+a photo view of the mouse next to the five DPI stage buttons, a logarithmic 50–32000 DPI
+slider with a spin box, **Применить** / **Сбросить** actions, a placeholder for the upcoming
+polling-rate control and a **Раздельные X / Y…** button that opens the full stage editor.
+The **Вид сверху** / **Вид сбоку · 12 кнопок** switch turns the photo over, and clicking a
+button on the photo opens its macro binding.
 
 | Tab | What it does |
 |---|---|
-| **Overview** | Live snapshot built around a top-down render of the mouse: click any of its 20 buttons to jump straight to that button's macro binding. Shows the active profile, current DPI, lighting summary, a DPI chart and a table of all five profiles. One-click full backup. |
-| **DPI stages** | Edit X/Y DPI and link flags for all five stages, choose the active stage, and apply only what changed. A **Stage map** card draws the sensitivity curve of the profile next to the editor. |
-| **Lighting** | Per-profile effect picker (including experimental effects), colour field with palette, brightness/speed sliders and a live mouse preview that mirrors the selected effect, colour and speed. |
-| **Macros & buttons** | Button-first macro editor. Pick a profile and one of the 20 physical buttons (6 main, 12 side, 2 extra); its current macro opens on the right, or an empty editor if it has none. The button table shows what each button currently does (factory function, DPI action, macro or empty macro). Build the macro from blocks: mouse buttons (click, hold, release), ordinary **keyboard keys** next to mouse actions, relative cursor moves and delays (10 ms steps). Double-click or press Enter to edit a block, press Delete to remove it, drag or use Ctrl+Up / Ctrl+Down (or Up/Down) to reorder. Unsaved edits are kept as in-memory drafts per profile and button — switch to another button and back and the draft is still there, marked amber in the table; nothing reaches the mouse until you press **Save & assign** (or Ctrl+S on this page), which stores the macro and binds it to that button in one step, choosing a free hardware cell automatically (or reusing the cell the button already uses). **Restore factory function** removes the macro and frees the cell when no other button uses it. A **Raw events** toggle shows the underlying `MAP:LO:HI` triples, vendor `.MSMACRO` files can be imported, and maps/macros can be applied or backed up. |
-| **Presets & backups** | Save presets, browse automatic backups, restore a DPI block, a lighting record or a full preset. |
-| **Settings & about** | Device details, dry-run switch, backup folder, keyboard shortcuts, version and useful links. |
+| **Обзор** (Overview) | Live snapshot built around a top-down render of the mouse: click any of its 20 buttons to jump straight to that button's macro binding. Shows the active profile, current DPI, lighting summary, a DPI chart and a table of all five profiles. One-click full backup. |
+| **Сенсор и DPI** (Sensor & DPI) | Edit the five DPI stages with stage buttons, a logarithmic slider and a spin box, choose the active stage and apply only what changed. **Раздельные X / Y…** opens the full editor with independent X/Y values, link flags and the **Карта ступеней** (stage map) card with the profile's sensitivity curve. |
+| **Подсветка** (Lighting) | Per-profile effect picker (including experimental effects), colour field with palette, brightness/speed sliders and a live mouse preview that mirrors the selected effect, colour and speed. |
+| **Кнопки** (Buttons) | Button-first macro editor with the photo view above the button table. Pick a profile and one of the 20 physical buttons (6 main, 12 side, 2 extra) on the photo or in the table; its current macro opens on the right, or an empty editor if it has none. The table shows what each button currently does (factory function, DPI action, macro or empty macro). Build the macro from blocks: mouse buttons (click, hold, release), ordinary **keyboard keys**, relative cursor moves and delays (10 ms steps). Double-click or press Enter to edit a block, press Delete to remove it, drag or use Ctrl+Up / Ctrl+Down (or Вверх/Вниз) to reorder. Unsaved edits are kept as in-memory drafts per profile and button — switch to another button and back and the draft is still there, marked amber in the table; nothing reaches the mouse until you press **Сохранить и назначить** (or Ctrl+S on this page), which stores the macro and binds it to that button in one step, choosing a free hardware cell automatically (or reusing the cell the button already uses). **Вернуть заводскую функцию** removes the macro and frees the cell when no other button uses it. A **Сырые события** toggle shows the underlying `MAP:LO:HI` triples, vendor `.MSMACRO` files can be imported, and maps/macros can be applied (**Применить всё**) or backed up (**Копия карт**). |
+| **Профили** (Presets) | Save presets, browse automatic backups, restore a DPI block, a lighting record or a full preset. |
+| **Настройки** (Settings) | Device details, dry-run switch, backup folder, keyboard shortcuts, version and useful links. |
+
+<p align="center">
+  <img src="docs/assets/gui-overview.png" alt="x39ctl GUI — Overview tab" width="820">
+</p>
 
 <p align="center">
   <img src="docs/assets/gui-lighting.png" alt="x39ctl GUI — Lighting tab" width="820">
 </p>
 
 <p align="center">
-  <img src="docs/assets/gui-macros.png" alt="x39ctl GUI — Macros & buttons tab" width="820">
+  <img src="docs/assets/gui-macros.png" alt="x39ctl GUI — Buttons tab" width="820">
 </p>
 
 The macro editor is block-based like the vendor tool, but not limited to its presets: a single
@@ -172,13 +183,14 @@ macro can press a keyboard key, hold a mouse button, move the cursor and wait, i
 Each block opens a small editor with a live preview of the resulting events, and delay and
 move blocks can be edited directly by double-clicking them.
 
-The sidebar groups the device pages and the tools, primary actions are single buttons that
-show progress and confirm success in place, and the interface uses one dark palette with a
-single accent colour. Keyboard shortcuts: `Ctrl+R` / `F5` refresh, `Ctrl+1` … `Ctrl+6` switch
-pages, `Ctrl+S` saves the macro on the Macros & buttons page, `Enter` / `Delete` edit or remove
-the selected block and `Ctrl+Up` / `Ctrl+Down` move it. Short transitions (page and banner
-fades, bar reveals, hover highlights, the live mouse glow) can be disabled with
-`X39CTL_REDUCED_MOTION=1` or by setting the Qt app property `reducedMotion` to `true`.
+The sidebar groups the six pages, can be folded into a narrow rail, and primary actions are
+single buttons that show progress and confirm success in place. The interface uses one dark
+palette with a single teal accent colour. Keyboard shortcuts: `Ctrl+R` / `F5` refresh,
+`Ctrl+1` … `Ctrl+6` switch pages, `Ctrl+S` saves the macro on the Buttons page,
+`Enter` / `Delete` edit or remove the selected block and `Ctrl+Up` / `Ctrl+Down` move it.
+Short transitions (page and banner fades, bar reveals, hover highlights, the live mouse glow)
+can be disabled with `X39CTL_REDUCED_MOTION=1` or by setting the Qt app property
+`reducedMotion` to `true`.
 
 HID traffic runs on a single worker thread, so the window stays responsive; connection state,
 busy indicator and success/error banners keep you informed. If the `gui` extra is not
